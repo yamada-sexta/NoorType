@@ -20,6 +20,7 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Test selection and field changes in an external Android editor, IBus commits under X11 and panel rendering under Mutter Wayland
 - [x] Add a native packaging script for Linux, macOS and Windows and test the extracted Linux archive
 - [x] Use the same Material Symbols for keyboard controls on every host, with shortcuts when the word bar is empty
+- [x] Add browser and IBus tests for swipe input, Unicode edits, theme files, rendering and cursor moves
 - [x] Build the Windows package and run the shared tests on the fork
 - [ ] Verify the native macOS package on the fork
 

@@ -6,8 +6,8 @@ let short pauses put the spaces.
 Early days: it is good enough for daily typing in English, has the first of the effects that made Nintype pretty, and lacks some of
 its adjustments. [ROADMAP.md](ROADMAP.md) says what is next.
 
-<img src="docs/keyboard.png" alt="The word hello, swiped, as a curve through its letters" width="360">
-<img src="docs/rainbow.png" alt="The black theme with rainbow colors around the finger" width="360">
+<img src="docs/nori-keyboard.png" alt="Nori keyboard with Material Symbols and the empty suggestion bar shortcuts" width="360">
+<img src="docs/nori-menu.png" alt="Nori keyboard menu with typing, editing and theme controls" width="360">
 
 ## Run the Nori keyboard
 
@@ -77,11 +77,24 @@ Choose **Menu → My words → My data**. **Export words** writes the original A
 
 **Save misreads** is off by default. Enabling it saves corrected words, suggestions, the layout and finger paths locally, up to 2 MB. **Stop recording** leaves earlier examples intact. Use **Clear swipes** to erase them or **Export swipes** to read them with the engine's replay example. Private and password fields skip recording and file access.
 
-### Port status
+### Platform differences
 
-The Nori keyboard has slide and peck typing, alternatives, word ratings, auto spacing, flicks, accents, emoji and search, symbols, cursor and erase gestures, private mode, adjustable layouts, motion and themes. The original Android interface below has additional features. See [the port checklist](ROADMAP.md#nori-port) for the remaining work.
+The same Nori layout, controls, dictionary and gesture recognizer run in all four hosts. Android handles secure fields, editor actions and system document pickers. Linux IBus forwards editing commands to the focused app and can only correct the text entered through its own panel. Windows and macOS run a standalone editor. The web page works inside the browser, with clipboard access and feedback subject to browser support. Custom themes and learning can move between installations by file. There is no automatic sync.
+
+### Test the hosts
+
+Run these commands in `ui/` after building the web page. Playwright uses a local server and fresh profiles for the tests. The browser tools stay in the ignored build directory.
+
+    npm install --prefix build/browser playwright@1.64.0
+    node build/browser/node_modules/playwright/cli.js install chromium firefox
+    node test-web.cjs chromium firefox
+
+On Linux, install Xvfb, xauth, D-Bus, libXtst and the IBus dependencies above. Run `cargo build --locked` and `./test-ibus.sh`. The test starts an isolated display and IBus session. It checks the rendered panel, insertion, deletion and the behavior after an external cursor move.
 
 ## What the original Android keyboard does
+
+<img src="docs/keyboard.png" alt="The word hello, swiped, as a curve through its letters" width="360">
+<img src="docs/rainbow.png" alt="The black theme with rainbow colors around the finger" width="360">
 
 - **Swiping with any number of fingers.** A word can be one swipe, or several, or taps and swipes mixed, from both hands.
 - **Autospace.** Lifting the fingers for a moment ends the word. How long is up to you.

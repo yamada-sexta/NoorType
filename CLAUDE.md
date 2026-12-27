@@ -71,6 +71,8 @@ The fork keeps the original Android input method and adds a second one. The shar
 
     (cd ui && python3 package-desktop.py)    # native desktop archive
     (cd ui && cargo fmt --check && cargo clippy --locked --all-targets && cargo test --locked && ./build-web.sh)
+    (cd ui && node test-web.cjs chromium firefox)    # setup in README
+    (cd ui && cargo build --locked && ./test-ibus.sh)  # isolated Linux session
     cd engine && cargo fmt --check && cargo clippy --all-targets && cargo test
     cd engine && cargo run --release --example swipe -- --random 2000
     cd engine && cargo run --release --example replay -- misread-swipes.txt    # exported by the app
