@@ -9,7 +9,22 @@ await init();
 const app = new KeyboardView(saved);
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 systemTheme.addEventListener("change", schedule);
-let haptics = false, pending = false, lastText = "", lastCaret = 0, privateMode = false;
+let audio, strength = 0, sound = false, ticks = false;
+const pressedAt = new Map();
+function feedback(touch, tick) {
+    if (strength && touch) navigator.vibrate?.(tick ? 4 : [0, 8, 5, 18][strength]);
+    if (!sound || !window.AudioContext) return;
+    audio ??= new AudioContext();
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    const t = audio.currentTime;
+    oscillator.frequency.value = tick ? 510 : 730;
+    gain.gain.setValueAtTime(tick ? .015 : .055, t);
+    gain.gain.exponentialRampToValueAtTime(.0001, t+.032);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(t);
+    oscillator.stop(t+.033);
+}
+let pending = false, lastText = "", lastCaret = 0, privateMode = false;
 const time = () => (performance.timeOrigin + performance.now()) / 1000;
 const persist = () => {
     const state = app.save();
@@ -67,7 +82,8 @@ function render() {
     app.landscape(innerWidth > innerHeight);
     const f = JSON.parse(app.frame(time()));
     if (f.file) transfer(f.file);
-    haptics = f.haptics;
+    strength = f.haptics ? f.strength+1 : 0;
+    sound = f.sound; ticks = f.ticks;
     document.body.classList.toggle("light", !f.dark);
     if (privateMode !== f.private || !lastText) {
         status.textContent = f.private ? "Private mode" : "On-device typing";
@@ -105,7 +121,7 @@ function render() {
         ctx.fillStyle = color;
         ctx.beginPath();
         if (kind === "Text") {
-            ctx.font = '550 ' + a + 'px Quicksand, system-ui, sans-serif';
+            ctx.font = '550 ' + a + 'px ' + (f.round ? 'Quicksand, ' : '') + 'system-ui, sans-serif';
             ctx.setTransform(sy, 0, 0, sy, x*sx, y*sy);
             ctx.fillText(c, 0, 0, b*sx/sy);
             ctx.setTransform(sx, 0, 0, sy, 0, 0);
@@ -134,12 +150,21 @@ for (const [phase,name] of ["pointerdown","pointermove","pointerup","pointercanc
         if (phase === 0) {
             if (e.button !== 0) return;
             e.preventDefault();
-            if (haptics && e.pointerType === "touch") navigator.vibrate?.(8);
+            pressedAt.set(e.pointerId, [e.clientX,e.clientY]);
+            feedback(e.pointerType === "touch", false);
             canvas.setPointerCapture(e.pointerId);
             pad.focus({preventScroll:true});
             sync();
         } else if (!canvas.hasPointerCapture(e.pointerId)) return;
         const r = canvas.getBoundingClientRect();
+        if (phase === 1 && ticks && pressedAt.has(e.pointerId)) {
+            const [x,y] = pressedAt.get(e.pointerId);
+            if (Math.hypot(e.clientX-x,e.clientY-y) > r.width/10) {
+                feedback(e.pointerType === "touch", true);
+                pressedAt.set(e.pointerId,[e.clientX,e.clientY]);
+            }
+        }
+        if (phase >= 2) pressedAt.delete(e.pointerId);
         const samples = phase === 1 && e.getCoalescedEvents?.();
         for (const p of samples?.length ? samples : [e]) {
             app.pointer(e.pointerId, phase, (p.clientX-r.left)*540/r.width,

@@ -47,6 +47,7 @@ class Panel(Gtk.Window):
         self.timer = None
         self.contacts = {}
         self.scale = 1.0
+        self.round = True
 
     def send(self, command):
         self.process.stdin.write(json.dumps(command) + "\n")
@@ -108,6 +109,7 @@ class Panel(Gtk.Window):
         if self.scale != frame["height"]:
             self.scale = frame["height"]
             self.engine.position_panel()
+        self.round = frame["round"]
         self.commands = frame["draw"]
         self.queue_draw()
         left, right = frame["before"], frame["after"]
@@ -142,7 +144,7 @@ class Panel(Gtk.Window):
         )
         ctx.set_line_cap(cairo.LINE_CAP_ROUND)
         layout = PangoCairo.create_layout(ctx)
-        font = Pango.FontDescription("Sans")
+        font = Pango.FontDescription("Quicksand" if self.round else "Sans")
         for cmd in self.commands:
             kind, (x, y, a, b, value, rgba, *rest) = next(iter(cmd.items()))
             ctx.set_source_rgba(*(c / 255 for c in rgba.to_bytes(4, "little")))

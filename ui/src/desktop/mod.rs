@@ -87,7 +87,7 @@ impl Host {
                 let frame = self.app.frame(now());
                 let _ = clipboard.set_text(frame.before + &frame.after);
             } else if let Ok(text) = clipboard.get_text() {
-                self.app.insert(&text);
+                self.app.paste(&text);
             }
         }
     }

@@ -19,7 +19,7 @@ public final class NoriService extends InputMethodService {
         super.onStartInputView(info, restarting);
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
-        int flags = 0;
+        int flags = (info.inputType & InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0 ? NoriView.CAP_SENTENCES : 0;
         if (type == InputType.TYPE_CLASS_TEXT) {
             switch (variation) {
                 case InputType.TYPE_TEXT_VARIATION_PASSWORD:

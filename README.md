@@ -47,6 +47,12 @@ Open [localhost:8000](http://localhost:8000). Serve the contents of `ui/build/we
 
 Build the fork as described below. Select **Try the Nori keyboard** in NoorType™ to test it without changing your Android keyboard. To use it in other apps, enable and choose **NoorType™ Nori** in the Android input method settings. The original **NoorType™** input method is still available. The two keyboards keep separate settings and learning files. Open Nori's menu to change its settings. The desktop app, Android and web remember the shape and height separately for portrait and landscape.
 
+### Typing and preferences
+
+**Settings** includes Flow, Slots and List suggestion bars, auto capitalization for all text or only fields that request it, curly quotes and phrase suggestions. Use **Timing & motion** for pause and hold delays, jiggle, light and sink. Android and supported browsers can play key sounds and give tactile feedback.
+
+Under **Edit text → Clipboard**, pin an item to save it on the device. Recent unpinned clips stay in memory during the session. The panel remembers explicit copy and paste operations. It ignores clips marked sensitive by Android and skips private sessions.
+
 ### Resize the keyboard
 
 In **Menu → Settings**, use the next-page arrow and choose **Resize**. Pick Full, Split, Left or Right. Drag Height and Lift vertically and the other handles horizontally. **Reset** restores the current orientation. **Done** returns to typing.

@@ -95,6 +95,28 @@ impl App {
         self.refresh();
     }
 
+    // Only remember explicit clipboard operations, never read the system
+    // clipboard in the background. Pinned items are the only ones saved.
+    fn remember_clip(&mut self, text: &str) {
+        if self.secure
+            || self.normal.is_some()
+            || self.search
+            || !self.settings.prefs.clipboard
+            || text.trim().is_empty()
+            || text.len() > 20000
+            || self.settings.pinned.iter().any(|s| s == text)
+        {
+            return;
+        }
+        self.clips.retain(|s| s != text);
+        self.clips.insert(0, text.to_string());
+        self.clips.truncate(30);
+    }
+    pub fn paste(&mut self, text: &str) {
+        self.remember_clip(text);
+        self.insert(text);
+    }
+
     pub fn insert(&mut self, text: &str) {
         if self.secure {
             return;
@@ -137,6 +159,10 @@ impl App {
             if self.shift() != Shift::None {
                 c = noortype_engine::text::to_upper(c);
             }
+            self.insert(&c.to_string());
+            return;
+        }
+        if !self.settings.prefs.curly && matches!(c, '\'' | '"') {
             self.insert(&c.to_string());
             return;
         }
@@ -300,6 +326,8 @@ impl App {
             Peck => {
                 self.settle();
                 self.peck = !self.peck;
+                self.settings.prefs.peck = self.peck;
+                self.dirty = true;
                 self.kb.spacing.reset();
                 self.configure();
             }
@@ -317,9 +345,22 @@ impl App {
                     s.dimensions[s.landscape as usize].scale = None;
                 }
                 match i {
-                    0 => s.caps = !s.caps,
+                    0 => {
+                        if !s.caps {
+                            s.caps = true;
+                            s.prefs.field_caps = false;
+                        } else if !s.prefs.field_caps {
+                            s.prefs.field_caps = true;
+                        } else {
+                            s.caps = false;
+                            s.prefs.field_caps = false;
+                        }
+                    }
                     1 => s.space = !s.space,
-                    2 => s.pause = (s.pause + 1) % 4,
+                    2 => {
+                        s.prefs.pause = None;
+                        s.pause = (s.pause + 1) % 4;
+                    }
                     3 => s.digits = !s.digits,
                     4 => s.compact = !s.compact,
                     5 => s.flicks = !s.flicks,
@@ -329,11 +370,34 @@ impl App {
                     8 => s.speed = !s.speed,
                     9 if s.landscape => s.wide_height = (s.wide_height + 1) % SCALES.len(),
                     9 => s.height = (s.height + 1) % SCALES.len(),
-                    10 => s.flow = !s.flow,
-                    _ => s.haptics = !s.haptics,
+                    10 => {
+                        if s.flow {
+                            s.flow = false;
+                            s.prefs.list = false;
+                        } else if !s.prefs.list {
+                            s.prefs.list = true;
+                        } else {
+                            s.flow = true;
+                            s.prefs.list = false;
+                        }
+                    }
+                    _ if s.haptics && s.prefs.strength < 2 => s.prefs.strength += 1,
+                    _ => {
+                        s.prefs.strength = 0;
+                        s.haptics = !s.haptics;
+                    }
                 }
                 self.configure();
                 self.dirty = true;
+            }
+            Preference(pref) => self.preference(pref),
+            Tune(_) => (),
+            Phrase(i) => {
+                if let Some(phrase) = self.kb.composer.next_phrases().get(i) {
+                    for word in &phrase.words {
+                        self.commit(word);
+                    }
+                }
             }
             Drag(handle) => self.resize(handle, self.settings.size(), Vec2::ZERO, Vec2::ZERO),
             Style(action) => self.style(action),
@@ -471,6 +535,31 @@ impl App {
                 });
             }
             Data(d) => self.data(d),
+            Clip(i) if self.normal.is_none() => {
+                if let Some(text) = self
+                    .settings
+                    .pinned
+                    .iter()
+                    .chain(&self.clips)
+                    .nth(i)
+                    .cloned()
+                {
+                    self.insert(&text);
+                    self.open(Page::Letters);
+                }
+            }
+            Pin(i) if self.normal.is_none() => {
+                let pins = &mut self.settings.pinned;
+                if i < pins.len() {
+                    self.clips.insert(0, pins.remove(i));
+                    self.clips.truncate(30);
+                } else if i - pins.len() < self.clips.len() {
+                    pins.insert(0, self.clips.remove(i - pins.len()));
+                }
+                self.dirty = true;
+            }
+            ClearClips => self.clips.clear(),
+            Clip(_) | Pin(_) => (),
             Edit(i) => match i {
                 0..=3 => self.cursor(
                     [
@@ -480,7 +569,10 @@ impl App {
                         CursorStep::Right,
                     ][i],
                 ),
-                4 => self.command = "copy".into(),
+                4 => {
+                    self.remember_clip(&(self.before.clone() + &self.after));
+                    self.command = "copy".into();
+                }
                 5 => self.command = "paste".into(),
                 6 => {
                     self.after.insert_str(0, &self.before);

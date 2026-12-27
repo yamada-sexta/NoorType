@@ -287,10 +287,12 @@ impl View {
             for f in app.fingers.values() {
                 let d = f.point - r.center();
                 let amount = (1. - d.length() / 99.).max(0.);
-                bounds = bounds.translated(d * (0.12 * amount));
+                bounds = bounds.translated(d * (s.prefs.jiggle as f32 * 0.04 * amount));
+                let sink = amount * s.prefs.sink as f32 * 0.0015;
+                bounds = bounds.expand(-bounds.height().min(bounds.width()) * sink);
                 let lit = skin.map_or(self.accent, |s| s.color(Part::Light));
-                fill = fill.lerp(lit, amount * 0.22);
-                bottom = bottom.lerp(lit, amount * 0.22);
+                fill = fill.lerp(lit, amount * (s.prefs.light as f32 / 270.));
+                bottom = bottom.lerp(lit, amount * (s.prefs.light as f32 / 270.));
             }
         }
         let bare = skin.is_some_and(|s| s[Part::Bare] != 0)
@@ -313,7 +315,7 @@ impl View {
         };
         let shine = skin.map_or(0., |s| s[Part::Shine] as f32 / 1000.);
         let shadow = skin.map_or(0., |s| s[Part::Shadow] as f32 / 1000.);
-        if !bare {
+        if !bare && (skin.is_none() || s.prefs.borders || selected || pressed) {
             if shadow > 0. {
                 self.fill(
                     bounds.translated(Vec2::new(0., 1.5)),
@@ -386,26 +388,17 @@ impl View {
             );
             return;
         }
-        let words: Vec<Vec<String>> = if app.settings.flow {
-            std::iter::once(&app.current)
-                .filter(|_| open)
-                .chain(app.history.iter().map(|w| &w.options))
-                .take(count)
-                .cloned()
-                .collect()
-        } else {
-            let options = if open {
-                Some(&app.current)
-            } else {
-                app.history.first().map(|w| &w.options)
-            };
-            options
-                .into_iter()
-                .flatten()
-                .take(count)
-                .map(|w| vec![w.clone()])
-                .collect()
-        };
+        if !app.settings.flow && !app.settings.compact {
+            self.alternatives(app, area);
+            return;
+        }
+        let words: Vec<_> = std::iter::once(&app.current)
+            .filter(|_| open)
+            .chain(app.history.iter().map(|w| &w.options))
+            .filter(|words| !words.is_empty())
+            .take(count)
+            .cloned()
+            .collect();
         if words.is_empty() {
             if app.settings.compact {
                 self.button(app, Action::Space, area, "space", 17., false);
@@ -414,18 +407,9 @@ impl View {
         }
         let w = area.width() / words.len() as f32;
         for (i, word) in words.iter().enumerate() {
-            let x = area.left()
-                + if app.settings.flow {
-                    area.width() - w * (i + 1) as f32
-                } else {
-                    w * i as f32
-                };
+            let x = area.right() - w * (i + 1) as f32;
             let r = rect(x, area.top(), w, area.height());
-            let key = if app.settings.flow || app.settings.compact {
-                Action::Bar(i)
-            } else {
-                Action::Slot(i)
-            };
+            let key = Action::Bar(i);
             self.target(app, key, r, &word[0]);
             self.text(r, &word[0], 20., if i == 0 { self.accent } else { self.fg });
             for (j, d) in [(1, -1.), (2, 1.)] {
@@ -438,6 +422,106 @@ impl View {
                     );
                 }
             }
+        }
+    }
+
+    fn alternatives(&mut self, app: &mut App, area: Rect) {
+        let open = !app.current.is_empty();
+        let list = app.settings.prefs.list;
+        let mut choices: Vec<_> = if open {
+            app.current.iter()
+        } else {
+            app.history.first().map_or([].iter(), |w| w.options.iter())
+        }
+        .take(if list { 5 } else { 3 })
+        .enumerate()
+        .map(|(i, text)| {
+            (
+                if !open && i == 0 {
+                    Action::Bar(0)
+                } else {
+                    Action::Slot(i)
+                },
+                text.clone(),
+                i == 0,
+            )
+        })
+        .collect();
+        if !open && app.settings.prefs.phrases && (list || choices.is_empty()) {
+            choices.extend(
+                app.kb
+                    .composer
+                    .next_phrases()
+                    .into_iter()
+                    .take(3)
+                    .enumerate()
+                    .map(|(i, p)| (Action::Phrase(i), format!("{} …", p.words.join(" ")), true)),
+            );
+        }
+        if !list && choices.len() > 1 {
+            choices.swap(0, 1);
+        }
+        let rows = if list && choices.len() > 4 { 2 } else { 1 };
+        let cols = choices.len().div_ceil(rows).max(1);
+        let w = area.width() / cols as f32;
+        let h = area.height() / rows as f32;
+        for (i, (key, text, strong)) in choices.into_iter().enumerate() {
+            let r = rect(
+                area.left() + w * (i % cols) as f32,
+                area.top() + h * (i / cols) as f32,
+                w,
+                h,
+            );
+            self.target(app, key, r, &text);
+            self.text(
+                r,
+                &text,
+                if rows == 1 { 20. } else { 16. },
+                if strong { self.accent } else { self.fg },
+            );
+        }
+    }
+
+    fn tune(&mut self, app: &mut App) {
+        use Slider::*;
+        self.button(
+            app,
+            Action::Open(Page::Settings),
+            rect(2., 2., 67., 46.),
+            "‹",
+            24.,
+            false,
+        );
+        self.text(rect(75., 2., 385., 46.), "Timing and motion", 20., self.fg);
+        self.button(
+            app,
+            Action::Open(Page::Letters),
+            rect(471., 2., 67., 46.),
+            "ABC",
+            17.,
+            true,
+        );
+        for (i, slider) in [Pause, Hold, Jiggle, Light, Sink].into_iter().enumerate() {
+            let (name, value, low, high, _) = slider.labels(&app.settings);
+            let y = 52. + i as f32 * 43.;
+            self.target(app, Action::Tune(slider), rect(1., y, 538., 43.), name);
+            let unit = match slider {
+                Pause | Hold => " ms",
+                Jiggle => "",
+                _ => "%",
+            };
+            self.text(
+                rect(3., y, 144., 43.),
+                &format!("{name}  {value}{unit}"),
+                16.,
+                self.fg,
+            );
+            let w = 352. * (value as f32 - low as f32) / (high - low) as f32;
+            self.fill(rect(160., y + 18., 352., 7.), 3., self.side);
+            if w > 0. {
+                self.fill(rect(160., y + 18., w, 7.), 3., self.accent);
+            }
+            self.fill(rect(150. + w, y + 11., 20., 20.), 10., self.fg);
         }
     }
 
@@ -534,6 +618,7 @@ impl View {
                 key == Enter || (key == Shift && upper) || (key == Peck && app.peck),
             );
             if let Letter(c) = key
+                && app.settings.prefs.hints
                 && !app.settings.digits
                 && let Some(index) = "qwertyuiop".find(c)
             {
@@ -693,9 +778,15 @@ fn layout(s: &Settings, page: Page) -> Vec<(Action, Rect)> {
             Space,
             if s.compact { 2.5 } else { 3.5 },
             3,
-            if s.compact { 5. } else { 4. },
+            if s.compact {
+                if s.prefs.period { 5. } else { 6. }
+            } else {
+                4.
+            },
         );
-        add(Type('.'), 7.5, 3, 1.);
+        if !s.compact || s.prefs.period {
+            add(Type('.'), 7.5, 3, 1.);
+        }
     } else {
         let lines = if page == Page::Symbols {
             ["1234567890", "-/:;()$&@\""]
@@ -765,6 +856,7 @@ impl App {
                 v.background(rect(0., 0., WIDTH, HEIGHT), &skin);
                 v.keys(self);
             }
+            Page::Tune => v.tune(self),
             Page::Resize => v.resize(self),
             Page::Color | Page::Tint => v.design(self),
             _ => v.panel(self),
@@ -828,7 +920,20 @@ impl View {
                 .enumerate()
                 {
                     let label = match i {
-                        2 => format!("Pause  {} ms", PAUSES[s.pause]),
+                        0 if s.caps && s.prefs.field_caps => "Capitals  field".into(),
+                        2 => format!("Pause  {} ms", s.pause_ms()),
+                        10 => if s.flow {
+                            "Bar  flow"
+                        } else if s.prefs.list {
+                            "Bar  list"
+                        } else {
+                            "Bar  slots"
+                        }
+                        .into(),
+                        11 if s.haptics => format!(
+                            "Haptics  {}",
+                            ["system", "light", "strong"][s.prefs.strength]
+                        ),
                         6 => ["Full", "Split", "Left hand", "Right hand"][s.shape()].into(),
                         9 => format!("Height  {:.0}%", app.height() * 100.),
                         _ => format!("{name}  {}", if on { "on" } else { "off" }),
@@ -837,6 +942,8 @@ impl View {
                 }
                 items.push((Open(Page::Resize), "Resize".into(), false));
                 items.push((Open(Page::Theme), "Themes".into(), false));
+                items.push((Open(Page::Tune), "Timing & motion".into(), false));
+                items.extend(s.choices());
                 "Settings".into()
             }
             Page::Theme => {
@@ -856,6 +963,26 @@ impl View {
                 add(Open(Page::Design), "Cancel");
                 "Delete this theme?".into()
             }
+            Page::Clips => {
+                cols = 2;
+                rows = 4;
+                if app.normal.is_none() && s.prefs.clipboard {
+                    for (i, text) in s.pinned.iter().chain(&app.clips).enumerate() {
+                        add(
+                            Clip(i),
+                            &text
+                                .replace(['\n', '\r'], " ")
+                                .chars()
+                                .take(27)
+                                .collect::<String>(),
+                        );
+                        add(Pin(i), if i < s.pinned.len() { "Unpin" } else { "Pin" });
+                    }
+                }
+                add(Edit(5), "Paste");
+                add(ClearClips, "Clear recent");
+                "Clipboard".into()
+            }
             Page::Edit => {
                 cols = 4;
                 rows = 2;
@@ -864,6 +991,10 @@ impl View {
                     .enumerate()
                 {
                     add(Edit(i), label);
+                }
+                if s.prefs.clipboard && app.normal.is_none() {
+                    rows = 3;
+                    add(Open(Page::Clips), "Clipboard");
                 }
                 "Edit text".into()
             }
@@ -970,6 +1101,7 @@ impl View {
             _ => return,
         };
         let back = match app.page {
+            Page::Clips => Page::Edit,
             Page::Design => Page::Theme,
             Page::RemoveTheme => Page::Design,
             Page::Files => Page::Words,

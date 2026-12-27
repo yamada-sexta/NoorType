@@ -38,7 +38,7 @@ public final class NoriActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        keyboard.start(0, pad.getSelectionStart());
+        keyboard.start(NoriView.CAP_SENTENCES, pad.getSelectionStart());
     }
 
     @Override protected void onPause() {

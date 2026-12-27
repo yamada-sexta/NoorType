@@ -23,7 +23,7 @@ pub fn run() {
         };
         match event {
             Event::Pointer(id, phase, x, y) => app.pointer(id, phase, x, y, now()),
-            Event::Paste(text) => app.insert(&text),
+            Event::Paste(text) => app.paste(&text),
             Event::Reset => {
                 save(&mut app, &file);
                 app = App::new(&load(&file));

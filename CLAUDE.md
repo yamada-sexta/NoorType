@@ -24,6 +24,7 @@ People see the name with the ™. Up to 0.0.4 it was EightType, and up to 0.0.5 
 The fork keeps the original Android input method and adds a second one. The shared keyboard is in `ui/`. Use the pinned Git dependencies from Shrimply in `ui/Cargo.toml`. Run Cargo inside `ui/` to use Shrimply’s nightly. Keep the default JNI feature for the original app. The Nori hosts use the engine without JNI and Android has its own UI binding.
 
 - `ui/src/lib.rs`, `edit.rs`, `input.rs` hold state, text editing and touch handling.
+- `ui/src/preferences.rs` has additional typing, appearance and motion options and their sliders. Keep unpinned clipboard entries in memory only.
 - `ui/src/resize.rs` and `view_resize.rs` edit height, lift, bar size, gap and one-hand geometry independently per orientation.
 - `ui/src/theme.rs` and `view_theme.rs` implement themes. Match Android ARGB colors and sizes in tenths. Keep editor controls readable even if the custom keys are transparent.
 - `ui/src/files.rs` shares the original learning format and replay format. Recording requires explicit consent and is disabled in private fields. Android document operations go through `NoriFiles.java`.

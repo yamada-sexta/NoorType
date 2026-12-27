@@ -20,7 +20,7 @@ impl KeyboardView {
         self.0.context(before, after);
     }
     pub fn paste(&mut self, text: &str) {
-        self.0.insert(text);
+        self.0.paste(text);
     }
     pub fn export_file(&self, kind: &str) -> Option<String> {
         self.0.export(match kind {

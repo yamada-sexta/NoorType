@@ -80,7 +80,11 @@ impl App {
         let moved = delta.length() > 14.;
         let up = touch == Touch::Up;
         let down = touch == Touch::Down;
-        if self.settings.motion && !self.secure && matches!(f.key, Action::Letter(_)) {
+        if self.settings.motion
+            && self.settings.prefs.trail
+            && !self.secure
+            && matches!(f.key, Action::Letter(_))
+        {
             self.trail.push(Mark {
                 id,
                 point: p,
@@ -89,6 +93,7 @@ impl App {
             });
         }
         match f.key {
+            Action::Tune(channel) => self.tune(channel, p.x),
             Action::Drag(h) if !matches!(h, Handle::Reset | Handle::Shape(_)) => {
                 if !down {
                     self.resize(h, f.dimensions, f.start, p);
@@ -128,7 +133,7 @@ impl App {
                             pos,
                         );
                         f.choosing = true;
-                    } else if c == 'x' && delta.y > 0. {
+                    } else if c == 'x' && delta.y > 0. && self.settings.prefs.emojify {
                         self.kb.composer.engine.cancel(id);
                         self.settle();
                         if let Some(w) = self.history.first() {
@@ -161,7 +166,10 @@ impl App {
                     f.dragged |= delta.length() > 25.;
                     if self.peck && f.dragged {
                         self.peck = false;
-                        self.kb.composer.options.auto_capitals = self.settings.caps;
+                        self.settings.prefs.peck = false;
+                        self.dirty = true;
+                        self.kb.composer.options.auto_capitals = self.auto_caps();
+                        self.kb.composer.options.curly_quotes = self.settings.prefs.curly;
                     }
                     if self.peck && up {
                         self.kb.composer.engine.cancel(id);
@@ -268,7 +276,7 @@ impl App {
             || f.held
             || f.dragged
             || f.point.distance(f.start) > 14.
-            || self.now - f.time < nori::input::long_press_delay().as_secs_f64()
+            || self.now - f.time < self.settings.prefs.hold as f64 / 1000.
         {
             return;
         }
@@ -300,7 +308,7 @@ impl App {
         if !self.current.is_empty()
             && self.settings.space
             && !self.kb.composer.engine.is_touching()
-            && self.now - self.last_up >= f64::from(PAUSES[self.settings.pause]) / 1000.
+            && self.now - self.last_up >= f64::from(self.settings.pause_ms()) / 1000.
         {
             self.settle();
         }
@@ -321,6 +329,10 @@ impl App {
             dark: self.dark(),
             private: self.normal.is_some(),
             haptics: self.settings.haptics,
+            sound: self.settings.prefs.sound,
+            ticks: self.settings.prefs.ticks,
+            strength: self.settings.prefs.strength,
+            round: self.settings.prefs.round,
         }
     }
 }

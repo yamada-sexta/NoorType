@@ -7,6 +7,8 @@ mod files;
 use files::{Data, Recording};
 pub use files::{Document, MAX_IMPORT, Transfer};
 mod input;
+mod preferences;
+use preferences::{Preference, Preferences, Slider};
 mod resize;
 use resize::{Dimensions, Handle};
 mod theme;
@@ -39,6 +41,7 @@ enum Page {
     Numbers,
     Menu,
     Resize,
+    Tune,
     Settings,
     Theme,
     Design,
@@ -53,6 +56,7 @@ enum Page {
     Choices,
     Word,
     Edit,
+    Clips,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,6 +71,9 @@ enum Action {
     Private,
     Open(Page),
     Option(usize),
+    Preference(Preference),
+    Tune(Slider),
+    Phrase(usize),
     Shade(usize),
     Bar(usize),
     Pick(usize),
@@ -79,6 +86,9 @@ enum Action {
     Rate(usize),
     Word(usize),
     Edit(usize),
+    Clip(usize),
+    Pin(usize),
+    ClearClips,
     Data(Data),
     Drag(Handle),
     Style(StyleAction),
@@ -89,6 +99,7 @@ enum Action {
 struct Settings {
     light: bool,
     themes: Library,
+    prefs: Preferences,
     rainbow: bool,
     compact: bool,
     digits: bool,
@@ -111,6 +122,7 @@ struct Settings {
     height: usize,
     flow: bool,
     recent: Vec<String>,
+    pinned: Vec<String>,
     learned: String,
     record: bool,
     swipes: String,
@@ -138,6 +150,7 @@ impl Default for Settings {
         Self {
             light: false,
             themes: Library::default(),
+            prefs: Preferences::default(),
             rainbow: false,
             compact: false,
             digits: false,
@@ -159,6 +172,7 @@ impl Default for Settings {
             height: 1,
             flow: true,
             recent: vec![],
+            pinned: vec![],
             learned: String::new(),
             record: false,
             swipes: String::new(),
@@ -202,6 +216,10 @@ pub struct Frame {
     pub dark: bool,
     pub private: bool,
     pub haptics: bool,
+    pub strength: usize,
+    pub ticks: bool,
+    pub sound: bool,
+    pub round: bool,
 }
 
 pub struct App {
@@ -220,6 +238,7 @@ pub struct App {
     now: f64,
     last_up: f64,
     times: Vec<f64>,
+    clips: Vec<String>,
     page: Page,
     offset: usize,
     query: String,
@@ -241,6 +260,7 @@ pub struct App {
     command: String,
     dirty: bool,
     secure: bool,
+    field_caps: bool,
     notice: &'static str,
     recording: Recording,
     file: Option<Transfer>,
@@ -268,6 +288,14 @@ impl App {
         settings.height %= SCALES.len();
         settings.radius %= 4;
         settings.gap %= 4;
+        settings.prefs.curve %= 4;
+        settings.prefs.strength %= 3;
+        settings.prefs.jiggle = settings.prefs.jiggle.min(10);
+        settings.prefs.hold = settings.prefs.hold.clamp(200, 800);
+        settings.prefs.light = settings.prefs.light.min(100);
+        settings.prefs.sink = settings.prefs.sink.min(100);
+        settings.prefs.pause = settings.prefs.pause.map(|p| p.clamp(50, 500));
+        let peck = settings.prefs.peck;
         let mut app = Self {
             settings,
             kb,
@@ -279,11 +307,12 @@ impl App {
             selected: 0,
             alternatives: vec![],
             deleted: vec![],
-            peck: false,
+            peck,
             shift_time: -1.,
             now: 0.,
             last_up: 0.,
             times: vec![],
+            clips: vec![],
             page: Page::Letters,
             offset: 0,
             query: String::new(),
@@ -308,6 +337,7 @@ impl App {
             command: String::new(),
             dirty: false,
             secure: false,
+            field_caps: true,
             notice: "",
             recording: Recording::default(),
             file: None,
@@ -318,11 +348,13 @@ impl App {
     }
 
     fn configure(&mut self) {
+        let caps = self.auto_caps();
         let kb = &mut self.kb;
-        kb.composer.options.auto_capitals = self.settings.caps && !self.peck;
+        kb.composer.options.auto_capitals = caps && !self.peck;
+        kb.composer.options.curly_quotes = self.settings.prefs.curly && !self.peck;
         let breaks = &mut kb.composer.engine.options.breaks;
         breaks.at_pauses = self.settings.space;
-        breaks.pause = PAUSES[self.settings.pause] as f32 / 1000.;
+        breaks.pause = self.settings.pause_ms() as f32 / 1000.;
         self.geometry();
     }
 
@@ -383,6 +415,7 @@ impl App {
         self.deleted.clear();
         self.history.clear();
         self.times.clear();
+        self.clips.clear();
         self.configure();
         let context = if self.normal.is_some() {
             self.before.as_str()

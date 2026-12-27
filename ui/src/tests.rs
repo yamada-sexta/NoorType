@@ -364,3 +364,49 @@ fn drag_handles_resize_the_keyboard_without_typing() {
     app.landscape(true);
     assert_eq!(app.settings.size(), Dimensions::default());
 }
+
+#[test]
+fn preferences_reach_the_engine_and_survive_restart() {
+    let mut app = ready();
+    app.field_caps = false;
+    app.activate(Action::Option(0));
+    assert_eq!(app.shift(), Shift::None);
+    app.preference(Preference::Curly);
+    app.type_char('"');
+    assert_eq!(app.before, "\"");
+    app.tune(Slider::Pause, 160.);
+    app.tune(Slider::Hold, 512.);
+    app.activate(Action::Option(10));
+    app.activate(Action::Option(10));
+    let mut app = App::new(&app.save());
+    assert_eq!(app.settings.pause_ms(), 50);
+    assert_eq!(app.settings.prefs.hold, 800);
+    assert!(!app.kb.composer.options.curly_quotes);
+    assert!(app.settings.prefs.list);
+    app.frame(1.);
+    type_word(&mut app, "hello");
+    tap(&mut app, Action::Slot(1));
+    assert!(!app.before.is_empty());
+    assert!(app.current.is_empty());
+}
+
+#[test]
+fn clipboard_persists_pins_only() {
+    let mut app = ready();
+    app.paste("temporary");
+    app.paste("pin me");
+    assert!(!app.save().contains("temporary"));
+    app.activate(Action::Pin(0));
+    let mut restored = App::new(&app.save());
+    assert!(restored.clips.is_empty());
+    restored.activate(Action::Clip(0));
+    assert_eq!(restored.before, "pin me");
+    restored.private();
+    restored.paste("private");
+    assert!(restored.clips.is_empty());
+    restored.activate(Action::Clip(0));
+    assert_eq!(restored.before, "pin meprivate");
+    restored.private();
+    restored.activate(Action::Pin(0));
+    assert!(!restored.save().contains("pin me"));
+}

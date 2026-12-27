@@ -13,7 +13,8 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Edit and share named themes using all Android theme properties and the original file format
 - [x] Drag handles for height, lift, bar size, one-handed width and bend, and the split gap
 - [x] Import and export learning files and optionally save, clear and export corrected swipes for replay
-- [ ] Port the remaining Android preferences
+- [x] Timing, capitalization, phrases, bar modes, punctuation, key faces, hints, font, feedback and clipboard pins
+- [ ] Finish the finger, curve and sliding-panel effects controlled by the motion settings
 - [ ] Test more IME clients, selection handling and Wayland compositors. Package for additional operating systems
 
 ## Custom owner-injected tasks that I believe are more important first

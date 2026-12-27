@@ -5,6 +5,7 @@ use tiny_skia::{FillRule, LineCap, Paint, PathBuilder, Pixmap, Stroke, Transform
 pub struct Painter {
     fonts: FontSystem,
     cache: SwashCache,
+    round: bool,
 }
 
 fn paint(c: u32) -> Paint<'static> {
@@ -23,6 +24,7 @@ impl Painter {
         Self {
             fonts,
             cache: SwashCache::new(),
+            round: true,
         }
     }
 
@@ -42,7 +44,11 @@ impl Painter {
             buffer.set_wrap(&mut self.fonts, Wrap::None);
         }
         buffer.set_size(&mut self.fonts, Some(w.max(1.)), None);
-        let attrs = Attrs::new().family(Family::Name("Quicksand"));
+        let attrs = Attrs::new().family(if self.round {
+            Family::Name("Quicksand")
+        } else {
+            Family::SansSerif
+        });
         buffer.set_text(&mut self.fonts, s, &attrs, Shaping::Advanced);
         buffer.shape_until_scroll(&mut self.fonts, false);
         let width = buffer.layout_runs().next().map_or(0., |r| r.line_w);
@@ -90,6 +96,7 @@ impl Painter {
     }
 
     pub fn render(&mut self, f: &Frame, w: u32, h: u32, top: f32, out: &mut [u32]) {
+        self.round = f.round;
         let Some(mut pix) = Pixmap::new(w, h) else {
             return;
         };

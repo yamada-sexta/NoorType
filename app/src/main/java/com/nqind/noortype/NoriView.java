@@ -11,7 +11,6 @@ import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.InputConnection;
@@ -26,7 +25,7 @@ final class NoriView extends View {
     static { System.loadLibrary("noortype"); }
     static native String event(int view, int op, int id, float x, float y, double time, String left, String right);
     private static final int CREATE = 0, CLOSE = 1, FRAME = 2, CONTEXT = 3, SAVE = 4, PASTE = 5, CANCEL = 6;
-    static final int SECURE = 1, PRIVATE = 2, ADDRESS = 4, NUMERIC = 8, LANDSCAPE = 16;
+    static final int SECURE = 1, PRIVATE = 2, ADDRESS = 4, NUMERIC = 8, LANDSCAPE = 16, CAP_SENTENCES = 64;
     static int night(Context context) {
         return (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES ? 32 : 0;
@@ -38,7 +37,11 @@ final class NoriView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final double epoch = (System.currentTimeMillis() - SystemClock.uptimeMillis()) / 1000.;
     private String before = "", after = "";
-    private boolean ready, secure, ephemeral, haptics;
+    private boolean ready, secure, ephemeral;
+    private int feedbackMode = -1;
+    private Feedback feedback;
+    private float tickX, tickY;
+    private final Typeface rounded;
     private float scale = 1;
     private int cursor;
     private final Runnable enter;
@@ -48,8 +51,9 @@ final class NoriView extends View {
         this.editor = editor;
         this.enter = enter;
         prefs = context.getSharedPreferences("nori", Context.MODE_PRIVATE);
-        paint.setTypeface(Typeface.createFromAsset(context.getAssets(), "font/quicksand.ttf"));
-        if (android.os.Build.VERSION.SDK_INT >= 26) paint.setFontVariationSettings("'wght' 550");
+        rounded = android.os.Build.VERSION.SDK_INT < 26
+                ? Typeface.createFromAsset(context.getAssets(), "font/quicksand.ttf")
+                : new Typeface.Builder(context.getAssets(), "font/quicksand.ttf").setFontVariationSettings("'wght' 550").build();
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setStrokeCap(Paint.Cap.ROUND);
     }
@@ -130,7 +134,9 @@ final class NoriView extends View {
                 ClipData clip = clipboard.getPrimaryClip();
                 if (clip != null && clip.getItemCount() > 0) {
                     String text = string(clip.getItemAt(0).getText());
-                    event(handle, PASTE, 0, 0, 0, epoch + SystemClock.uptimeMillis() / 1000., text, "");
+                    android.os.PersistableBundle extras = clip.getDescription().getExtras();
+                    boolean sensitive = extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE");
+                    event(handle, PASTE, sensitive ? 1 : 0, 0, 0, epoch + SystemClock.uptimeMillis() / 1000., text, "");
                     invalidate();
                 }
             }
@@ -192,7 +198,15 @@ final class NoriView extends View {
                 save();
                 NoriFiles.pick(getContext(), file.getString("kind"), file.getBoolean("export"));
             }
-            haptics = frame.getBoolean("haptics");
+            paint.setTypeface(frame.getBoolean("round") ? rounded : Typeface.DEFAULT);
+            int strength = frame.getBoolean("haptics") ? frame.getInt("strength") + 1 : 0;
+            boolean sound = frame.getBoolean("sound"), ticks = frame.getBoolean("ticks");
+            int mode = strength | (sound ? 4 : 0) | (ticks ? 8 : 0);
+            if (feedbackMode != mode) {
+                feedbackMode = mode;
+                String[] effects = {"off", "system", "light", "strong"};
+                feedback = new Feedback(getContext(), effects[strength], sound, ticks);
+            }
             update(frame);
             float wanted = (float)frame.getDouble("height");
             if (scale != wanted) { scale = wanted; post(this::requestLayout); }
@@ -242,8 +256,16 @@ final class NoriView extends View {
         if (!ready) return false;
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) sync();
-        if (haptics && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN))
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        if (feedback != null && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)) {
+            tickX = e.getX();
+            tickY = e.getY();
+            feedback.press(this);
+        } else if (feedback != null && action == MotionEvent.ACTION_MOVE
+                && Math.hypot(e.getX() - tickX, e.getY() - tickY) > getWidth() / 10f) {
+            tickX = e.getX();
+            tickY = e.getY();
+            feedback.tick(this);
+        }
         if (action == MotionEvent.ACTION_CANCEL) send(CANCEL);
         else if (action == MotionEvent.ACTION_MOVE) {
             for (int h = 0; h < e.getHistorySize(); ++h)

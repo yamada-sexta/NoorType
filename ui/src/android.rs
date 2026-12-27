@@ -50,6 +50,8 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
                 app.landscape(id & 16 != 0);
                 app.system_dark(id & 32 != 0);
                 app.secure = id & 1 != 0;
+                app.field_caps = id & 64 != 0;
+                app.configure();
                 if app.secure || id & 2 != 0 {
                     app.private();
                     app.settings.compact = false;
@@ -77,6 +79,7 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
                 2 => return Ok(Some(serde_json::to_string(&app.frame(now)).unwrap())),
                 3 if !app.secure => app.context(&read(&left)?, &read(&right)?),
                 4 if app.dirty() => return Ok(Some(app.save())),
+                5 if !app.secure && id == 0 => app.paste(&read(&left)?),
                 5 if !app.secure => app.insert(&read(&left)?),
                 6 => app.cancel(),
                 10..=13 => app.pointer(id, (op - 10) as u8, x, y, now),
