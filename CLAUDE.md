@@ -68,6 +68,7 @@ The fork keeps the original Android input method and adds a second one. The shar
 
 ## Check
 
+    (cd ui && python3 package-desktop.py)    # native desktop archive
     (cd ui && cargo fmt --check && cargo clippy --locked --all-targets && cargo test --locked && ./build-web.sh)
     cd engine && cargo fmt --check && cargo clippy --all-targets && cargo test
     cd engine && cargo run --release --example swipe -- --random 2000

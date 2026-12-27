@@ -221,7 +221,7 @@ impl ApplicationHandler for Host {
                     Key::Character("c") if shortcut => self.app.edit(4),
                     Key::Character("x") if shortcut => self.app.edit(12),
                     Key::Character("a") if shortcut => self.app.edit(10),
-                    Key::Character("z") if shortcut => self
+                    Key::Character("z" | "Z") if shortcut => self
                         .app
                         .edit(if self.modifiers.shift_key() { 9 } else { 8 }),
                     Key::Character("y") if shortcut => self.app.edit(9),

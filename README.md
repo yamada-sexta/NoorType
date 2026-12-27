@@ -22,6 +22,8 @@ Cargo fetches [Nori from Shrimply](https://github.com/soirihiroka/shrimply/tree/
 
 Swipe with the mouse or a touchscreen, or use the physical keyboard. Use Ctrl (Command on Mac) with A, C, X, V, Z and Shift+Z to select all, copy, cut, paste, undo and redo. Copy without a selection copies the draft. **Edit text** also offers selection, arrow keys and word jumps. In an input method, the receiving app handles those commands and may support only some of them. The app stores keyboard preferences and learning data in its local data directory. It does not save the draft.
 
+Build a native archive with `python3 package-desktop.py` inside `ui/`. The output in `ui/build/` contains a Linux executable and IBus launcher, a Windows executable or an ad hoc signed macOS app, depending on the build machine. The **Desktop packages** workflow runs the tests and builds all three archives on demand. These are standalone apps. Only Android and Linux have system input methods in this fork. On other devices, including iOS, use the browser version.
+
 ### Linux input method
 
 With IBus running, install the system Python bindings for GObject, GTK 3, IBus and Cairo. Build the desktop app first. In one terminal run the panel and in another select it.
@@ -32,7 +34,7 @@ With IBus running, install the system Python bindings for GObject, GTK 3, IBus a
 
     ibus engine noortype
 
-The component lasts for this session. Switch to your previous input method before stopping the panel. Word correction applies to the text entered through the panel since focus changed. For reliable replacement use a client that supports IBus surrounding text. It hides in fields marked private or hidden. Window placement depends on the compositor.
+For the Linux archive, extract the entire folder and run `./ibus.py` next to the executable. The component lasts for this session. Switch to your previous input method before stopping the panel. Word correction applies to the text entered through the panel since focus changed. For reliable replacement use a client that supports IBus surrounding text. It hides in fields marked private or hidden. Window placement depends on the compositor.
 
 ### Browser
 

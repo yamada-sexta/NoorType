@@ -17,7 +17,8 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Hold and slide over recent emoji, cancel by dragging away, and hold period for punctuation
 - [x] Select, cut, copy, paste, move by word, undo and redo. Teach capitalization from the word menu
 - [x] Test selection and field changes in an external Android editor, IBus commits under X11 and panel rendering under Mutter Wayland
-- [ ] Package the standalone desktop app for Linux, macOS and Windows
+- [x] Add a native packaging script for Linux, macOS and Windows and test the extracted Linux archive
+- [ ] Verify the native Windows and macOS packages on the fork
 
 ## Custom owner-injected tasks that I believe are more important first
 
