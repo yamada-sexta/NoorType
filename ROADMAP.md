@@ -11,7 +11,8 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Compact bar, split and one-handed layouts with separate portrait and landscape presets, light, dark and rainbow themes, basic motion, speed and optional haptics on Android and supported browsers
 - [ ] Finish visual parity for the key mesh, arc edges, shimmer, word curves and sliding emoji panels
 - [ ] Complete the full theme editor, theme sharing and drag handles
-- [ ] Port learning file import and export, opt-in misread swipe export and the remaining Android preferences
+- [x] Import and export learning files and optionally save, clear and export corrected swipes for replay
+- [ ] Port the remaining Android preferences
 - [ ] Test more IME clients, selection handling and Wayland compositors. Package for additional operating systems
 
 ## Custom owner-injected tasks that I believe are more important first

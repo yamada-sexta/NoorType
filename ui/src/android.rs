@@ -31,6 +31,18 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
         let mut read =
             |s: &JString| -> jni::errors::Result<String> { Ok(env.get_string(s)?.into()) };
         VIEWS.with_borrow_mut(|views| {
+            if op == 7 || op == 8 {
+                let mut app = App::new(&read(&left)?);
+                let kind = match id {
+                    0 => Document::Words,
+                    1 => Document::Swipes,
+                    _ => return Ok(None),
+                };
+                if op == 7 {
+                    return Ok(app.export(kind));
+                }
+                return Ok(app.import(kind, &read(&right)?).then(|| app.save()));
+            }
             if op == 0 {
                 let mut app = App::new(&read(&left)?);
                 app.landscape(id & 16 != 0);

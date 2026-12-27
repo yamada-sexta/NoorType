@@ -3,6 +3,9 @@
 mod android;
 mod arc;
 mod edit;
+mod files;
+use files::{Data, Recording};
+pub use files::{Document, MAX_IMPORT, Transfer};
 mod input;
 mod view;
 #[cfg(target_arch = "wasm32")]
@@ -35,6 +38,9 @@ enum Page {
     Theme,
     Emoji,
     Words,
+    Files,
+    Consent,
+    Clear,
     Choices,
     Word,
     Edit,
@@ -64,6 +70,7 @@ enum Action {
     Rate(usize),
     Word(usize),
     Edit(usize),
+    Data(Data),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -92,6 +99,8 @@ struct Settings {
     flow: bool,
     recent: Vec<String>,
     learned: String,
+    record: bool,
+    swipes: String,
 }
 
 impl Settings {
@@ -136,6 +145,8 @@ impl Default for Settings {
             flow: true,
             recent: vec![],
             learned: String::new(),
+            record: false,
+            swipes: String::new(),
         }
     }
 }
@@ -171,6 +182,7 @@ pub struct Frame {
     pub before: String,
     pub after: String,
     pub command: String,
+    pub file: Option<Transfer>,
     pub dark: bool,
     pub private: bool,
     pub haptics: bool,
@@ -209,6 +221,9 @@ pub struct App {
     command: String,
     dirty: bool,
     secure: bool,
+    notice: &'static str,
+    recording: Recording,
+    file: Option<Transfer>,
     last_frame: f64,
 }
 
@@ -264,6 +279,9 @@ impl App {
             command: String::new(),
             dirty: false,
             secure: false,
+            notice: "",
+            recording: Recording::default(),
+            file: None,
             last_frame: 0.,
         };
         app.configure();
@@ -314,6 +332,7 @@ impl App {
         self.kb.composer.engine.clear();
         self.before = before.to_owned();
         self.after = after.to_owned();
+        self.recording = Recording::default();
         self.deleted.clear();
         self.kb.spacing.reset();
         self.kb.composer.set_text_before(before, self.now);
@@ -330,6 +349,7 @@ impl App {
         self.query.clear();
         self.alternatives.clear();
         self.words.clear();
+        self.recording = Recording::default();
         self.deleted.clear();
         self.history.clear();
         self.times.clear();
@@ -352,6 +372,7 @@ impl App {
     }
 
     fn open(&mut self, page: Page) {
+        self.notice = "";
         self.page = page;
         self.offset = 0;
         if page == Page::Words {

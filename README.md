@@ -47,6 +47,12 @@ Open [localhost:8000](http://localhost:8000). Serve the contents of `ui/build/we
 
 Build the fork as described below. Select **Try the Nori keyboard** in NoorType™ to test it without changing your Android keyboard. To use it in other apps, enable and choose **NoorType™ Nori** in the Android input method settings. The original **NoorType™** input method is still available. The two keyboards keep separate settings and learning files. Open Nori's menu to change its settings. The desktop app, Android and web remember the shape and height separately for portrait and landscape.
 
+### Move your words and review corrections
+
+Choose **Menu → My words → My data**. **Export words** writes the original Android learning format. Import adds saved words and replaces correction and phrase history, so export a backup first. Files can contain personal text. Keep them somewhere private.
+
+**Save misreads** is off by default. Enabling it saves corrected words, suggestions, the layout and finger paths locally, up to 2 MB. **Stop recording** leaves earlier examples intact. Use **Clear swipes** to erase them or **Export swipes** to read them with the engine's replay example. Private and password fields skip recording and file access.
+
 ### Port status
 
 The Nori keyboard has slide and peck typing, alternatives, word ratings, auto spacing, flicks, accents, emoji and search, symbols, cursor and erase gestures, private mode, adjustable layouts, motion and themes. The original Android interface below has additional features. See [the port checklist](ROADMAP.md#nori-port) for the remaining work.

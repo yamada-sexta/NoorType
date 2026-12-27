@@ -32,6 +32,7 @@ tiny-skia = "0.11"
 cosmic-text = "0.14"
 arboard = { version = "3", default-features = false }
 directories = "6"
+rfd = "0.18"
 
 [profile.dev.package.noortype-engine]
 opt-level = 2

@@ -22,7 +22,7 @@ import org.json.JSONObject;
 /** Android hosts the canvas and text connection. Layout, gestures and controls belong to Nori. */
 final class NoriView extends View {
     static { System.loadLibrary("noortype"); }
-    private static native String event(int view, int op, int id, float x, float y, double time, String left, String right);
+    static native String event(int view, int op, int id, float x, float y, double time, String left, String right);
     private static final int CREATE = 0, CLOSE = 1, FRAME = 2, CONTEXT = 3, SAVE = 4, PASTE = 5, CANCEL = 6;
     static final int SECURE = 1, PRIVATE = 2, ADDRESS = 4, NUMERIC = 8, LANDSCAPE = 16;
     private static int next;
@@ -177,6 +177,11 @@ final class NoriView extends View {
         if (!ready) return;
         try {
             JSONObject frame = new JSONObject(send(FRAME));
+            JSONObject file = frame.optJSONObject("file");
+            if (file != null && !ephemeral) {
+                save();
+                NoriFiles.pick(getContext(), file.getString("kind"), file.getBoolean("export"));
+            }
             haptics = frame.getBoolean("haptics");
             update(frame);
             float wanted = (float)frame.getDouble("height");

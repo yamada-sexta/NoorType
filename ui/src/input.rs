@@ -13,6 +13,7 @@ fn symbols(c: char) -> &'static str {
 impl App {
     pub fn cancel(&mut self) {
         for id in self.fingers.keys() {
+            self.recording.cancel(*id);
             self.kb.composer.engine.cancel(*id);
         }
         self.fingers.clear();
@@ -63,6 +64,7 @@ impl App {
             return;
         };
         if touch == Touch::Cancel {
+            self.recording.cancel(id);
             self.kb.composer.engine.cancel(id);
             if f.choosing {
                 self.choices.clear();
@@ -131,6 +133,7 @@ impl App {
                     }
                 }
                 if f.choosing {
+                    self.recording.cancel(id);
                     self.choice = self.kb.move_choice(pos);
                     if up {
                         let chosen = self.choice.and_then(|i| self.choices.get(i)).copied();
@@ -157,6 +160,9 @@ impl App {
                         self.kb.composer.engine.cancel(id);
                         self.type_char(c);
                     } else {
+                        if self.recording() {
+                            self.recording.point(id, phase, pos.x, pos.y, self.now);
+                        }
                         self.kb.touch(touch, id, pos, self.now);
                         if up {
                             if self.kb.composer.engine.started_new_word() {
@@ -303,6 +309,7 @@ impl App {
             height: self.height(),
             before: self.visible(),
             after: self.after.clone(),
+            file: self.file.take(),
             command: std::mem::take(&mut self.command),
             dark: self.dark(),
             private: self.normal.is_some(),

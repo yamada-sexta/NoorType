@@ -65,6 +65,7 @@ impl App {
     }
 
     fn commit(&mut self, word: &str) {
+        self.remember(word);
         self.current.clear();
         let edit = self.kb.spacing.word(&self.before, word);
         self.apply(edit);
@@ -172,6 +173,15 @@ impl App {
             self.predict();
             return;
         }
+        if action == BackspaceAction::DeleteWord
+            && !self.peck
+            && self
+                .history
+                .first()
+                .is_some_and(|w| self.before[w.range.end..].trim().is_empty())
+        {
+            self.corrected(0, None);
+        }
         let text = &self.before;
         let Some((last, _)) = text.grapheme_indices(true).next_back() else {
             return;
@@ -249,6 +259,7 @@ impl App {
     }
 
     fn replace(&mut self, text: &str) {
+        self.corrected(self.selected, Some(text));
         if let Some(word) = self.history.get(self.selected) {
             let from = &self.before[word.range.clone()];
             self.kb
@@ -430,6 +441,7 @@ impl App {
                     Page::Letters
                 });
             }
+            Data(d) => self.data(d),
             Edit(i) => match i {
                 0..=3 => self.cursor(
                     [

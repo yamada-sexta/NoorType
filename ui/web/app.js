@@ -34,10 +34,36 @@ async function copy() {
         status.textContent = "Text copied";
     } catch { status.textContent = "Clipboard unavailable"; }
 }
+function transfer(file) {
+    if (file.export) {
+        const text = app.export_file(file.kind);
+        if (text == null) return;
+        const a = document.createElement("a");
+        a.download = file.kind === "swipes" ? "misread-swipes.txt" : "noortype-words.txt";
+        a.href = URL.createObjectURL(new Blob([text], {type:"text/plain;charset=utf-8"}));
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        return;
+    }
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".txt,.tsv,text/plain";
+    input.onchange = async () => {
+        const item = input.files[0];
+        if (!item) return;
+        try {
+            if (item.size > 8388608) throw new Error();
+            app.import_file(file.kind, await item.text());
+        } catch { app.file_failed(); }
+        schedule();
+    };
+    input.click();
+}
 function render() {
     pending = false;
     app.landscape(innerWidth > innerHeight);
     const f = JSON.parse(app.frame(time()));
+    if (f.file) transfer(f.file);
     haptics = f.haptics;
     document.body.classList.toggle("light", !f.dark);
     if (privateMode !== f.private || !lastText) {

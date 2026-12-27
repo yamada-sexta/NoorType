@@ -29,7 +29,11 @@ pub fn run() {
                 app = App::new(&load(&file));
             }
             Event::Frame => {
-                let frame = app.frame(now());
+                let mut frame = app.frame(now());
+                if let Some(file) = &frame.file {
+                    transfer(&mut app, file);
+                    frame = app.frame(now());
+                }
                 if !frame.active {
                     save(&mut app, &file);
                 }

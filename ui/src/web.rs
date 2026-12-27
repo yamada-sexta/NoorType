@@ -22,6 +22,19 @@ impl KeyboardView {
     pub fn paste(&mut self, text: &str) {
         self.0.insert(text);
     }
+    pub fn export_file(&self, kind: &str) -> Option<String> {
+        self.0.export(match kind {
+            "words" => Document::Words,
+            "swipes" => Document::Swipes,
+            _ => return None,
+        })
+    }
+    pub fn import_file(&mut self, kind: &str, data: &str) -> bool {
+        kind == "words" && self.0.import(Document::Words, data)
+    }
+    pub fn file_failed(&mut self) {
+        self.0.file_failed();
+    }
     pub fn save(&mut self) -> Option<String> {
         self.0.dirty().then(|| self.0.save())
     }

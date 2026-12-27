@@ -220,3 +220,59 @@ fn landscape_and_portrait_have_separate_layouts() {
     assert_eq!(app.settings.shape(), 0);
     assert_eq!(app.height(), SCALES[2]);
 }
+
+#[test]
+fn learning_files_round_trip_and_reject_invalid_data() {
+    let mut app = ready();
+    app.kb
+        .composer
+        .rate("noortypetest", noortype_engine::composer::Rating::Learn);
+    type_word(&mut app, "hello");
+    app.settle();
+    let words = app.export(Document::Words).unwrap();
+    let mut other = ready();
+    assert!(other.import(Document::Words, &words));
+    assert!(other.words.iter().any(|w| w == "noortypetest"));
+    let saved = other.save();
+    assert!(!other.import(Document::Words, "Not a learning file"));
+    assert_eq!(saved, other.save());
+    other.private();
+    assert!(!other.import(Document::Words, &words));
+    assert!(other.export(Document::Words).is_none());
+}
+
+#[test]
+fn swipe_export_requires_consent_and_a_correction() {
+    let mut app = ready();
+    for record in [false, true] {
+        app.context("", "");
+        if record {
+            app.data(Data::Toggle);
+            assert!(!app.settings.record);
+            app.data(Data::Agree);
+            app.open(Page::Letters);
+            app.frame(app.now);
+        }
+        type_word(&mut app, "hello");
+        app.settle();
+        assert!(app.settings.swipes.is_empty());
+        tap(&mut app, Action::Bar(0));
+        tap(&mut app, Action::Pick(1));
+        assert_eq!(!app.settings.swipes.is_empty(), record);
+    }
+    let sample = app.export(Document::Swipes).unwrap();
+    assert!(sample.starts_with("keys\t540\t"));
+    assert!(sample.contains("\nword\tchosen\tHello\t"));
+    assert_eq!(sample.lines().nth(1).unwrap().split('\t').count(), 10);
+    app.private();
+    assert!(app.export(Document::Swipes).is_none());
+    app.context("", "");
+    type_word(&mut app, "hello");
+    app.settle();
+    tap(&mut app, Action::Bar(0));
+    tap(&mut app, Action::Pick(1));
+    app.private();
+    assert_eq!(sample, app.settings.swipes);
+    app.data(Data::ConfirmClear);
+    assert!(app.settings.swipes.is_empty());
+}

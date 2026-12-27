@@ -732,11 +732,47 @@ impl View {
                 }
                 app.alternatives.first().cloned().unwrap_or_default()
             }
+            Page::Files => {
+                use files::Data::*;
+                add(Data(Import), "Import words");
+                add(Data(Export), "Export words");
+                add(
+                    Data(Toggle),
+                    if s.record {
+                        "Stop recording"
+                    } else {
+                        "Save misreads"
+                    },
+                );
+                if !s.swipes.is_empty() {
+                    add(Data(ExportSwipes), "Export swipes");
+                    add(Data(Clear), "Clear swipes");
+                }
+                format!("My data · {} KB", s.swipes.len().div_ceil(1024))
+            }
+            Page::Consent => {
+                cols = 1;
+                add(
+                    Open(Page::Files),
+                    "Save corrected words and finger paths on this device?",
+                );
+                add(Data(files::Data::Agree), "Enable recording");
+                add(Open(Page::Files), "Cancel");
+                "Misread swipes".into()
+            }
+            Page::Clear => {
+                add(Data(files::Data::ConfirmClear), "Delete");
+                add(Open(Page::Files), "Cancel");
+                "Clear saved swipes?".into()
+            }
             Page::Words => {
+                if app.normal.is_none() {
+                    add(Open(Page::Files), "My data");
+                }
                 for (i, w) in app.words.iter().enumerate() {
                     add(Word(i), w);
                 }
-                if items.is_empty() {
+                if app.words.is_empty() {
                     "No learned words yet"
                 } else {
                     "My words"
@@ -779,6 +815,8 @@ impl View {
             _ => return,
         };
         let back = match app.page {
+            Page::Files => Page::Words,
+            Page::Consent | Page::Clear => Page::Files,
             Page::Menu | Page::Emoji | Page::Word | Page::Choices => Page::Letters,
             _ => Page::Menu,
         };
@@ -786,7 +824,11 @@ impl View {
         let size = rows * cols;
         let pages = items.len().div_ceil(size).max(1);
         app.offset = app.offset.min(pages - 1);
-        let mut title = title;
+        let mut title = if app.notice.is_empty() {
+            title
+        } else {
+            app.notice.into()
+        };
         if pages > 1 {
             title = format!("{title}   {} / {pages}", app.offset + 1);
             if app.offset > 0 {

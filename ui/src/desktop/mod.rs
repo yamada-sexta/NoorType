@@ -3,7 +3,7 @@ mod ibus;
 mod painter;
 use arboard::Clipboard;
 use directories::ProjectDirs;
-use noortype::{App, HEIGHT, WIDTH};
+use noortype::{App, HEIGHT, MAX_IMPORT, Transfer, WIDTH};
 use softbuffer::{Context, Surface};
 use std::{
     fs,
@@ -57,6 +57,29 @@ fn save(app: &mut App, file: &Option<PathBuf>) {
     }
 }
 
+fn transfer(app: &mut App, file: &Transfer) {
+    use std::io::Read;
+    let dialog = rfd::FileDialog::new().add_filter("NoorType", &["txt", "tsv"]);
+    if file.export {
+        if let Some(text) = app.export(file.kind)
+            && let Some(path) = dialog.set_file_name(file.kind.name()).save_file()
+            && fs::write(path, text).is_err()
+        {
+            app.file_failed();
+        }
+    } else if let Some(path) = dialog.pick_file() {
+        let mut text = String::new();
+        if fs::File::open(path)
+            .and_then(|f| f.take(MAX_IMPORT as u64 + 1).read_to_string(&mut text))
+            .is_ok()
+        {
+            app.import(file.kind, &text);
+        } else {
+            app.file_failed();
+        }
+    }
+}
+
 impl Host {
     fn clipboard(&mut self, copy: bool) {
         if let Some(clipboard) = &mut self.clipboard {
@@ -73,6 +96,9 @@ impl Host {
         let size = self.window.as_ref().unwrap().inner_size();
         self.app.landscape(size.width > size.height);
         let frame = self.app.frame(now());
+        if let Some(file) = &frame.file {
+            transfer(&mut self.app, file);
+        }
         match frame.command.as_str() {
             "copy" => self.clipboard(true),
             "paste" => self.clipboard(false),
@@ -97,7 +123,7 @@ impl Host {
         self.painter
             .render(&frame, size.width, size.height, self.top, &mut buf);
         let _ = buf.present();
-        if frame.active || frame.command == "paste" {
+        if frame.active || frame.file.is_some() || frame.command == "paste" {
             window.request_redraw();
         }
     }
