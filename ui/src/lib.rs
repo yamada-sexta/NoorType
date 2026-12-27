@@ -267,6 +267,7 @@ pub struct App {
     command: String,
     dirty: bool,
     secure: bool,
+    private_field: bool,
     field_caps: bool,
     notice: &'static str,
     recording: Recording,
@@ -347,6 +348,7 @@ impl App {
             command: String::new(),
             dirty: false,
             secure: false,
+            private_field: false,
             field_caps: true,
             notice: "",
             recording: Recording::default(),
@@ -412,7 +414,18 @@ impl App {
         self.refresh();
     }
 
+    #[cfg(any(target_os = "android", test))]
+    fn require_private_field(&mut self) {
+        self.settings.compact = false;
+        self.settings.flicks = false;
+        self.private();
+        self.private_field = true;
+    }
+
     fn private(&mut self) {
+        if self.private_field {
+            return;
+        }
         self.settle();
         if let Some(normal) = self.normal.take() {
             self.kb = normal;

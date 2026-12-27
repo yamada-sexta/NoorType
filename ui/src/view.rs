@@ -857,17 +857,21 @@ impl View {
                     (Page::Words, "My words"),
                     (Page::Numbers, "Numbers"),
                 ] {
-                    add(Open(page), label);
+                    if page != Page::Words || app.normal.is_none() {
+                        add(Open(page), label);
+                    }
                 }
                 add(Peck, if app.peck { "Slide mode" } else { "Peck mode" });
-                add(
-                    Private,
-                    if app.normal.is_some() {
-                        "End private"
-                    } else {
-                        "Private mode"
-                    },
-                );
+                if !app.private_field {
+                    add(
+                        Private,
+                        if app.normal.is_some() {
+                            "End private"
+                        } else {
+                            "Private mode"
+                        },
+                    );
+                }
                 add(Open(Page::Symbols), "Symbols");
                 "NoorType™".into()
             }

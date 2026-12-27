@@ -54,9 +54,7 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
                 app.field_caps = id & 64 != 0;
                 app.configure();
                 if app.secure || id & 2 != 0 {
-                    app.private();
-                    app.settings.compact = false;
-                    app.settings.flicks = false;
+                    app.require_private_field();
                 }
                 if app.secure || id & 4 != 0 {
                     app.peck = true;

@@ -72,7 +72,7 @@ final class NoriView extends View {
         if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE)
             flags |= LANDSCAPE;
         event(handle, CREATE, flags | night(getContext()), 0, 0, epoch + SystemClock.uptimeMillis() / 1000., prefs.getString("state", ""), "");
-        selected=false;
+        selected = false;
         ready = true;
         sync();
         invalidate();

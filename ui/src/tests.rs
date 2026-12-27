@@ -509,3 +509,26 @@ fn permanent_case_and_compact_search() {
     restored.frame(3.);
     assert!(center(&restored, Action::Letter('q')).y < restored.settings.bar_height());
 }
+
+#[test]
+fn private_field_cannot_reenable_personalization() {
+    let mut app = ready();
+    app.settings.compact = true;
+    app.settings.record = true;
+    app.configure();
+    app.require_private_field();
+    app.frame(2.);
+    assert!(center(&app, Action::Letter('q')).y > app.settings.bar_height());
+    tap(&mut app, Action::Open(Page::Menu));
+    assert!(
+        !app.targets
+            .iter()
+            .any(|t| matches!(t.action, Action::Private | Action::Open(Page::Words)))
+    );
+    app.activate(Action::Private);
+    app.paste("temporary");
+    assert!(app.normal.is_some());
+    assert!(app.clips.is_empty());
+    assert!(!app.recording());
+    assert!(app.export(Document::Words).is_none());
+}

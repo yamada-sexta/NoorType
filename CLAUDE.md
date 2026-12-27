@@ -31,7 +31,7 @@ The fork keeps the original Android input method and adds a second one. The shar
 - `ui/src/files.rs` shares the original learning format and replay format. Recording requires explicit consent and is disabled in private fields. Android document operations go through `NoriFiles.java`.
 - `ui/src/view.rs` and `arc.rs` lay out and paint keys, words and panels using Nori. Each platform draws the same commands.
 - `ui/src/desktop/`, `ui/ibus.py`, `ui/src/web.rs`, `ui/web/` and `ui/src/android.rs` are hosts.
-- `app/.../NoriService.java`, `NoriActivity.java` and `NoriView.java` connect to Android. Password input must skip context reads and prediction. Never store private learning.
+- `app/.../NoriService.java`, `NoriActivity.java` and `NoriView.java` connect to Android. Password input must skip context reads and prediction. Keep private mode locked for fields requesting no personalization. Never store private learning.
 
 ## Map
 

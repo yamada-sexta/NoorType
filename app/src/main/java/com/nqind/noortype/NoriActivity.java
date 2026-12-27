@@ -22,7 +22,13 @@ public final class NoriActivity extends Activity {
         settings.setText(R.string.nori_settings);
         settings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         root.addView(settings, -1, -2);
-        pad = new EditText(this);
+        pad = new EditText(this) {
+            @Override protected void onSelectionChanged(int start, int end) {
+                super.onSelectionChanged(start, end);
+                // Wait for any batch of InputConnection edits to finish.
+                if (keyboard != null) post(() -> keyboard.selection(getSelectionStart(), getSelectionEnd()));
+            }
+        };
         pad.setShowSoftInputOnFocus(false);
         pad.setSaveEnabled(false);
         pad.setGravity(Gravity.TOP | Gravity.START);
