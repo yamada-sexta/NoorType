@@ -532,3 +532,29 @@ fn private_field_cannot_reenable_personalization() {
     assert!(!app.recording());
     assert!(app.export(Document::Words).is_none());
 }
+
+#[test]
+fn toolbar_icons_yield_to_word_alternatives() {
+    let mut app = ready();
+    let frame = app.frame(1.1);
+    assert!(
+        frame
+            .draw
+            .iter()
+            .filter(|d| matches!(d, Draw::Icon(..)))
+            .count()
+            >= 10
+    );
+    assert!(
+        app.targets
+            .iter()
+            .any(|t| t.action == Action::Open(Page::Clips))
+    );
+    type_word(&mut app, "hello");
+    assert!(app.targets.iter().any(|t| t.action == Action::Bar(0)));
+    assert!(
+        !app.targets
+            .iter()
+            .any(|t| t.action == Action::Open(Page::Clips))
+    );
+}

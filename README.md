@@ -51,6 +51,8 @@ Build the fork as described below. Select **Try the Nori keyboard** in NoorType�
 
 ### Gestures
 
+When the suggestion bar is empty, use its shortcuts for themes, clipboard, text editing and settings. The nine dots open the main menu. Use the keyboard icon to return from a panel.
+
 Swipe up from **123** and lift over a recent emoji to insert it. Drag away to cancel. Swipe down from **123** for the full picker, or down from **X** to replace the preceding word with a matching emoji. Hold the period key for punctuation. Hold a word in the bar to change its spelling or rating. Choose an **Always** spelling to teach the keyboard how to capitalize it.
 
 ### Typing and preferences
@@ -65,7 +67,7 @@ In **Menu → Settings**, use the next-page arrow and choose **Resize**. Pick Fu
 
 ### Edit and share themes
 
-Open **Menu → Themes** to pick a preset, follow the system appearance or create a named copy. Tap a saved theme to edit it. The arrow in the header pages through the 29 properties. Drag a channel to change a color, opacity or size. **Reset** undoes the current adjustment. **All colors** changes hue, saturation and brightness together. **ABC** returns to the keyboard to try it.
+Open **Menu → Themes** to pick a preset, follow the system appearance or create a named copy. Tap a saved theme to edit it. The arrow in the header pages through the 29 properties. Drag a channel to change a color, opacity or size. **Reset** undoes the current adjustment. **All colors** changes hue, saturation and brightness together. The keyboard icon returns to typing.
 
 **Use at night** assigns the active custom theme to dark mode. Choose a different daytime theme while in light mode. **Import** and **Export** use the original Android `NoorType theme` text format. Import keeps both copies if the name is already taken.
 

@@ -169,17 +169,17 @@ impl Skin {
         } else if light {
             (0xffdfe8eb, 0xffffffff, 0xffcfd3da, 0xff122839)
         } else {
-            (0xff111822, 0xff293443, 0xff232c38, 0xfff0f6ff)
+            (0xff10151f, 0xff334052, 0xff222d3e, 0xfff5f8ff)
         };
         s[Background] = background;
         s[Floor] = background;
         s[Key] = key;
-        s[KeyBottom] = key;
+        s[KeyBottom] = if black || light { key } else { 0xff2d3849 };
         s[Special] = side;
         s[SpecialBottom] = side;
         s[Letters] = ink;
         s[Text] = ink;
-        s[Hints] = ink & 0xffffff | 0x9f000000;
+        s[Hints] = ink & 0xffffff | 0xc4000000;
         s[Peck] = ink & 0xffffff | 0x70000000;
         s[Disc] = background;
         s[Rainbow] = rainbow as u32;
@@ -297,8 +297,8 @@ impl Settings {
             self.rainbow,
             u32::from_be_bytes([a, r, g, b]),
         );
-        s[Part::Corner] = [10, 80, 150, 260][self.radius];
-        s[Part::Gap] = [5, 16, 28, 40][self.gap];
+        s[Part::Corner] = [10, 115, 165, 260][self.radius];
+        s[Part::Gap] = [5, 22, 30, 40][self.gap];
         s
     }
 }

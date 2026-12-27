@@ -14,6 +14,7 @@ pub enum Draw {
     Gradient(f32, f32, f32, f32, f32, u32, u32),
     Box(f32, f32, f32, f32, f32, u32),
     Text(f32, f32, f32, f32, String, u32),
+    Icon(f32, f32, f32, f32, char, u32),
     Line(f32, f32, f32, f32, f32, u32),
 }
 
@@ -23,8 +24,12 @@ fn rgb(c: u32) -> Color {
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_xywh(x, y, w, h)
 }
+#[path = "view_icons.rs"]
+mod controls;
 #[path = "view_theme.rs"]
 mod editor;
+#[path = "icons.rs"]
+mod icons;
 #[path = "motion.rs"]
 mod motion;
 #[path = "view_resize.rs"]
@@ -241,7 +246,7 @@ impl View {
             radius: Radius::Fixed(
                 self.skin
                     .as_ref()
-                    .map_or([1., 8., 15., 26.][s.radius], |skin| {
+                    .map_or([1., 11.5, 16.5, 26.][s.radius], |skin| {
                         skin[Part::Corner] as f32 / 10.
                     }),
             ),
@@ -252,7 +257,7 @@ impl View {
         let gap = self
             .skin
             .as_ref()
-            .map_or([0.5, 1.6, 2.8, 4.][s.gap], |skin| {
+            .map_or([0.5, 2.2, 3., 4.][s.gap], |skin| {
                 skin[Part::Gap] as f32 / 10.
             })
             .min(r.height() * 0.35)
@@ -262,7 +267,15 @@ impl View {
         let face = button.draw(r.expand(-gap), &visual, state);
         self.animating |= face.animating;
         let mut bounds = face.bounds;
-        let face_radius = face.radius;
+        let face_radius = if self.skin.is_some()
+            && matches!(key, Open(Page::Menu) | Peck | Enter)
+            && s.custom().is_none()
+            && s.radius == 1
+        {
+            bounds.height() * 0.5
+        } else {
+            face.radius
+        };
         let mut fill = if selected {
             self.accent
         } else if matches!(key, Letter(_) | Type(_) | Emoji(_)) {
@@ -283,6 +296,10 @@ impl View {
                 })
             })
         };
+        if key == Shift && selected && s.custom().is_none() && !s.rainbow {
+            fill = self.fg.lerp(self.accent, 0.23);
+            bottom = fill;
+        }
         if pressed {
             fill = skin.map_or(fill.lerp(self.accent, 0.55), |s| s.color(Part::Pressed));
             bottom = fill;
@@ -340,7 +357,13 @@ impl View {
             }
             self.surface(app, bounds, face_radius, fill, bottom);
         }
-        self.text(bounds, label, size, ink);
+        let bounds =
+            if matches!(key, Letter(c) if "qwertyuiop".contains(c)) && s.prefs.hints && !s.digits {
+                bounds.translated(Vec2::new(0., 2.2))
+            } else {
+                bounds
+            };
+        self.caption(app, key, bounds, label, size, ink);
     }
 
     fn grid(
@@ -383,7 +406,7 @@ impl View {
                 Action::Enter,
                 area,
                 &format!(
-                    "{}    {}    ↵",
+                    "{}   {}",
                     if app.naming {
                         "Theme name"
                     } else {
@@ -394,6 +417,10 @@ impl View {
                 19.,
                 false,
             );
+            return;
+        }
+        if !open && app.history.is_empty() && !app.settings.compact {
+            self.tools(app, area);
             return;
         }
         if !app.settings.flow && !app.settings.compact {
@@ -496,7 +523,7 @@ impl View {
             app,
             Action::Open(Page::Settings),
             rect(2., 2., 67., 46.),
-            "‹",
+            "Back",
             24.,
             false,
         );
@@ -542,9 +569,9 @@ impl View {
                 rect(0., 0., WIDTH, bar_h),
                 0.,
                 [
-                    Item::fixed(Vec2::new(54., bar_h)),
+                    Item::fixed(Vec2::new(58., bar_h)),
                     Item::stretch(Vec2::new(0., bar_h)),
-                    Item::fixed(Vec2::new(72., bar_h)),
+                    Item::fixed(Vec2::new(88., bar_h)),
                 ],
             );
             if !app.secure {
@@ -552,7 +579,11 @@ impl View {
                     app,
                     Open(Page::Menu),
                     menu,
-                    if app.normal.is_some() { "●" } else { "☰" },
+                    if app.normal.is_some() {
+                        "Private menu"
+                    } else {
+                        "Menu"
+                    },
                     23.,
                     app.normal.is_some(),
                 );
@@ -584,9 +615,9 @@ impl View {
                 Letter(c) => if upper { c.to_ascii_uppercase() } else { c }.to_string(),
                 Type(c) => c.to_string(),
                 Shift => if app.shift() == noortype_engine::text::Shift::Lock {
-                    "⇪"
+                    "Caps lock"
                 } else {
-                    "⇧"
+                    "Shift"
                 }
                 .into(),
                 Space if compact => {
@@ -600,12 +631,12 @@ impl View {
                     "space"
                 }
                 .into(),
-                Erase => "⌫".into(),
-                Enter => "↵".into(),
+                Erase => "Backspace".into(),
+                Enter => "Enter".into(),
                 Peck => if app.peck { "Peck" } else { "Slide" }.into(),
                 Open(Page::Letters) => "ABC".into(),
                 Open(Page::More) => "#+=".into(),
-                Open(Page::Emoji) => "☺".into(),
+                Open(Page::Emoji) => "Emoji".into(),
                 Open(Page::Numbers) => "789".into(),
                 _ => "123".into(),
             };
@@ -631,9 +662,9 @@ impl View {
                 && let Some(index) = "qwertyuiop".find(c)
             {
                 self.text(
-                    rect(r.right() - 14., r.top() + 2., 11., 11.),
+                    rect(r.right() - 18.5, r.top() + 5., 14., 14.),
                     &((index + 1) % 10).to_string(),
-                    (r.height() * 0.21).min(10.),
+                    (r.height() * 0.24).min(12.5),
                     self.muted,
                 );
             }
@@ -975,16 +1006,16 @@ impl View {
                         },
                     ),
                     (6, "Home"),
-                    (1, "↑"),
+                    (1, "Up"),
                     (7, "End"),
                     (12, "Cut"),
-                    (0, "←"),
-                    (2, "↓"),
-                    (3, "→"),
+                    (0, "Left"),
+                    (2, "Down"),
+                    (3, "Right"),
                     (4, "Copy"),
-                    (13, "⇤ Word"),
-                    (15, "⌫"),
-                    (14, "Word ⇥"),
+                    (13, "Previous word"),
+                    (15, "Backspace"),
+                    (14, "Next word"),
                     (5, "Paste"),
                 ] {
                     add(Edit(i), label);
@@ -1108,7 +1139,7 @@ impl View {
             Page::Menu | Page::Emoji | Page::Word | Page::Choices => Page::Letters,
             _ => Page::Menu,
         };
-        self.button(app, Open(back), rect(2., 2., 70., 49.), "‹", 28., false);
+        self.button(app, Open(back), rect(2., 2., 70., 49.), "Back", 28., false);
         let size = rows * cols;
         let pages = items.len().div_ceil(size).max(1);
         app.offset = app.offset.min(pages - 1);
@@ -1120,13 +1151,18 @@ impl View {
         if pages > 1 {
             title = format!("{title}   {} / {pages}", app.offset + 1);
             if app.offset > 0 {
-                self.button(app, Prev, rect(369., 2., 50., 49.), "‹", 26., false);
+                self.button(app, Prev, rect(369., 2., 50., 49.), "Back", 26., false);
             }
             if app.offset + 1 < pages {
-                self.button(app, Next, rect(420., 2., 50., 49.), "›", 26., false);
+                self.button(app, Next, rect(420., 2., 50., 49.), "Next", 26., false);
             }
         }
-        self.text(rect(79., 0., 285., 54.), &title, 21., self.fg);
+        let title_area = if pages > 1 {
+            rect(79., 0., 285., 54.)
+        } else {
+            rect(75., 0., 390., 54.)
+        };
+        self.text(title_area, &title, 21., self.fg);
         self.button(
             app,
             Open(Page::Letters),

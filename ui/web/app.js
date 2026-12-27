@@ -125,10 +125,11 @@ function render() {
         const color = cssColor(rgba);
         ctx.fillStyle = color;
         ctx.beginPath();
-        if (kind === "Text") {
-            ctx.font = '550 ' + a + 'px ' + (f.round ? 'Quicksand, ' : '') + 'system-ui, sans-serif';
-            ctx.setTransform(sy, 0, 0, sy, x*sx, y*sy);
-            ctx.fillText(c, 0, 0, b*sx/sy);
+        if (kind === "Text" || kind === "Icon") {
+            const unit = kind === "Icon" ? Math.min(sx,sy) : sy;
+            ctx.font = kind === "Icon" ? a + "px NoorSymbols" : '550 ' + a + 'px ' + (f.round ? 'Quicksand, ' : '') + 'system-ui, sans-serif';
+            ctx.setTransform(unit, 0, 0, unit, x*sx, y*sy);
+            ctx.fillText(c, 0, 0, b*sx/unit);
             ctx.setTransform(sx, 0, 0, sy, 0, 0);
         } else if (kind === "Box" || kind === "Gradient" || kind === "Mesh") {
             if (last !== undefined && last !== rgba) {
@@ -190,4 +191,5 @@ window.addEventListener("pagehide", persist);
 window.addEventListener("resize", schedule);
 new ResizeObserver(schedule).observe(canvas);
 document.fonts.load("550 26px Quicksand").then(schedule);
+document.fonts.load("28px NoorSymbols").then(schedule);
 render();

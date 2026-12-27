@@ -42,7 +42,7 @@ final class NoriView extends View {
     private int feedbackMode = -1;
     private Feedback feedback;
     private float tickX, tickY;
-    private final Typeface rounded;
+    private final Typeface rounded, symbols;
     private float scale = 1;
     private int cursor;
     private boolean selected;
@@ -53,6 +53,7 @@ final class NoriView extends View {
         this.editor = editor;
         this.enter = enter;
         prefs = context.getSharedPreferences("nori", Context.MODE_PRIVATE);
+        symbols = Typeface.createFromAsset(context.getAssets(), "font/symbols.ttf");
         rounded = android.os.Build.VERSION.SDK_INT < 26
                 ? Typeface.createFromAsset(context.getAssets(), "font/quicksand.ttf")
                 : new Typeface.Builder(context.getAssets(), "font/quicksand.ttf").setFontVariationSettings("'wght' 550").build();
@@ -237,7 +238,7 @@ final class NoriView extends View {
                 save();
                 NoriFiles.pick(getContext(), file.getString("kind"), file.getBoolean("export"));
             }
-            paint.setTypeface(frame.getBoolean("round") ? rounded : Typeface.DEFAULT);
+            Typeface letters = frame.getBoolean("round") ? rounded : Typeface.DEFAULT;
             int strength = frame.getBoolean("haptics") ? frame.getInt("strength") + 1 : 0;
             boolean sound = frame.getBoolean("sound"), ticks = frame.getBoolean("ticks");
             int mode = strength | (sound ? 4 : 0) | (ticks ? 8 : 0);
@@ -262,7 +263,10 @@ final class NoriView extends View {
                 float a = (float)args.getDouble(2), b = (float)args.getDouble(3);
                 int color = (int)args.getLong(5);
                 paint.setColor(argb(color));
-                if (kind.equals("Text")) {
+                if (kind.equals("Text") || kind.equals("Icon")) {
+                    boolean icon = kind.equals("Icon");
+                    paint.setTypeface(icon ? symbols : letters);
+                    if (icon) a *= Math.min(1f, sx / sy);
                     String label = args.getString(4);
                     paint.setTextSize(a);
                     float width = paint.measureText(label);

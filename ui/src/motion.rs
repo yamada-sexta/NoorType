@@ -117,9 +117,10 @@ impl View {
                         p[1] += offset;
                     }
                 }
-                Draw::Box(_, y, ..) | Draw::Text(_, y, ..) | Draw::Gradient(_, y, ..) => {
-                    *y += offset
-                }
+                Draw::Icon(_, y, ..)
+                | Draw::Box(_, y, ..)
+                | Draw::Text(_, y, ..)
+                | Draw::Gradient(_, y, ..) => *y += offset,
                 Draw::Line(_, y, _, end, ..) => {
                     *y += offset;
                     *end += offset;

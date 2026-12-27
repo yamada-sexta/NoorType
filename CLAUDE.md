@@ -29,6 +29,7 @@ The fork keeps the original Android input method and adds a second one. The shar
 - `ui/src/resize.rs` and `view_resize.rs` edit height, lift, bar size, gap and one-hand geometry independently per orientation.
 - `ui/src/theme.rs` and `view_theme.rs` implement themes. Match Android ARGB colors and sizes in tenths. Keep editor controls readable even if the custom keys are transparent.
 - `ui/src/files.rs` shares the original learning format and replay format. Recording requires explicit consent and is disabled in private fields. Android document operations go through `NoriFiles.java`.
+- `ui/src/view_icons.rs` selects Material Symbols. Regenerate the subset and code points with `python3 tools/make_icons.py /path/to/shrimply` using fontTools and the revision in Cargo.toml. Keep the license next to the font.
 - `ui/src/view.rs` and `arc.rs` lay out and paint keys, words and panels using Nori. Each platform draws the same commands.
 - `ui/src/desktop/`, `ui/ibus.py`, `ui/src/web.rs`, `ui/web/` and `ui/src/android.rs` are hosts.
 - `app/.../NoriService.java`, `NoriActivity.java` and `NoriView.java` connect to Android. Password input must skip context reads and prediction. Keep private mode locked for fields requesting no personalization. Never store private learning.

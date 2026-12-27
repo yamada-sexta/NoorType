@@ -19,7 +19,9 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Lock private mode for fields requesting no personalization and follow preview cursor changes
 - [x] Test selection and field changes in an external Android editor, IBus commits under X11 and panel rendering under Mutter Wayland
 - [x] Add a native packaging script for Linux, macOS and Windows and test the extracted Linux archive
-- [ ] Verify the native Windows and macOS packages on the fork
+- [x] Use the same Material Symbols for keyboard controls on every host, with shortcuts when the word bar is empty
+- [x] Build the Windows package and run the shared tests on the fork
+- [ ] Verify the native macOS package on the fork
 
 ## Custom owner-injected tasks that I believe are more important first
 

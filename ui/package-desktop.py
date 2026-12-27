@@ -69,11 +69,14 @@ def main():
             shutil.copy2(binary, root)
         if system == "linux":
             shutil.copy2(UI / "ibus.py", root)
+            for font in ("symbols.ttf", "quicksand.ttf"):
+                shutil.copy2(UI.parent / "app/src/main/assets/font" / font, root)
         for file in [
             "LICENSE",
             "README.md",
             "THIRD_PARTY.md",
             "app/src/main/assets/font/OFL.txt",
+            "app/src/main/assets/font/Material-LICENSE.txt",
         ]:
             shutil.copy2(UI.parent / file, root)
         commit = subprocess.check_output(

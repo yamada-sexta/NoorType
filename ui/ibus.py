@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Register NoorType for this IBus session without changing the selected IME."""
 
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,19 @@ from gi.repository import Gdk, GLib, Gtk, IBus, Pango, PangoCairo  # noqa: E402
 BINARY = Path(__file__).parent / "noortype"
 if not BINARY.is_file():
     BINARY = Path(__file__).parent / "target/debug/noortype"
+
+
+def register_fonts():
+    # Make the same subset available to Pango only inside the panel process.
+    here = Path(__file__).resolve().parent
+    if not (here / "symbols.ttf").exists():
+        here = here.parent / "app/src/main/assets/font"
+    config = ctypes.CDLL("libfontconfig.so.1")
+    add_font = config.FcConfigAppFontAddFile
+    add_font.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    for name in ("symbols.ttf", "quicksand.ttf"):
+        if not add_font(None, os.fsencode(here / name)):
+            sys.exit(f"Could not load {name}")
 
 
 class Panel(Gtk.Window):
@@ -194,14 +208,14 @@ class Panel(Gtk.Window):
         ctx.set_line_cap(cairo.LINE_CAP_ROUND)
         layout = PangoCairo.create_layout(ctx)
         font = Pango.FontDescription("Quicksand" if self.round else "Sans")
+        icons = Pango.FontDescription("NoorType Symbols")
         for cmd in self.commands:
             kind, (x, y, a, b, value, rgba, *rest) = next(iter(cmd.items()))
             ctx.set_source_rgba(*(c / 255 for c in rgba.to_bytes(4, "little")))
-            if kind == "Text":
-                font.set_absolute_size(
-                    min(a, 0.76 * a if len(value) > 1 else a) * Pango.SCALE
-                )
-                layout.set_font_description(font)
+            if kind in ("Text", "Icon"):
+                face = icons if kind == "Icon" else font
+                face.set_absolute_size(a * Pango.SCALE)
+                layout.set_font_description(face)
                 layout.set_text(value, -1)
                 w, h = layout.get_pixel_size()
                 ctx.move_to(x - w / 2, y - h / 2)
@@ -239,6 +253,8 @@ class Panel(Gtk.Window):
                 ctx.move_to(x, y)
                 ctx.line_to(a, b)
                 ctx.stroke()
+        # The default Gtk.Window handler paints its background over this surface.
+        return True
 
 
 class Engine(IBus.Engine):
@@ -316,6 +332,7 @@ def main():
         BINARY = Path(sys.argv[1]).resolve()
     if not BINARY.is_file():
         sys.exit("Build the desktop app first with cargo build")
+    register_fonts()
     IBus.init()
     bus = IBus.Bus()
     if not bus.is_connected():

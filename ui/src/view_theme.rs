@@ -16,7 +16,7 @@ impl View {
             app,
             Open(Page::Design),
             rect(2., 2., 65., 47.),
-            "‹",
+            "Back",
             26.,
             false,
         );
@@ -81,7 +81,10 @@ impl View {
         preview.apply(&s);
         let r = rect(0., 200., WIDTH, 70.);
         preview.background(r, &s);
-        for (i, label) in ["⇧", "A", "B", "C", "space", "↵"].iter().enumerate() {
+        for (i, label) in ["Shift", "A", "B", "C", "Space", "Enter"]
+            .iter()
+            .enumerate()
+        {
             let bounds =
                 rect(4. + i as f32 * 89., 204., 85., 62.).expand(-(s[Part::Gap] as f32) / 10.);
             let normal = (1..=3).contains(&i);
@@ -102,12 +105,12 @@ impl View {
                 color,
                 if i == 2 { color } else { s.color(b) },
             );
-            preview.text(
-                bounds,
-                label,
-                21.,
-                s.color(if normal { Part::Letters } else { Part::Text }),
-            );
+            match i {
+                0 => preview.icon(bounds, icons::SHIFT, 33., s.color(Part::Text)),
+                4 => preview.icon(bounds, icons::SPACE_BAR, 36., s.color(Part::Text)),
+                5 => preview.icon(bounds, icons::KEYBOARD_RETURN, 32., s.color(Part::Text)),
+                _ => preview.text(bounds, label, 24., s.color(Part::Letters)),
+            }
         }
         self.draw.extend(preview.draw);
     }

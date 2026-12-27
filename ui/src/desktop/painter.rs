@@ -2,8 +2,17 @@ use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Sw
 use noortype::{Draw, Frame, HEIGHT, WIDTH};
 use tiny_skia::{FillRule, LineCap, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
+#[derive(PartialEq)]
+enum TextKind {
+    Draft,
+    Label,
+    Icon,
+}
+
 pub struct Painter {
     fonts: FontSystem,
+    symbols: FontSystem,
+    symbol_cache: SwashCache,
     cache: SwashCache,
     round: bool,
     selection: Option<(cosmic_text::Cursor, cosmic_text::Cursor)>,
@@ -22,8 +31,16 @@ impl Painter {
         fonts.db_mut().load_font_data(
             include_bytes!("../../../app/src/main/assets/font/quicksand.ttf").to_vec(),
         );
+        // Private-use code points also occur in system emoji fonts. Never
+        // substitute a system glyph or reuse its cache entry for an icon.
+        let mut symbols = cosmic_text::fontdb::Database::new();
+        symbols.load_font_data(
+            include_bytes!("../../../app/src/main/assets/font/symbols.ttf").to_vec(),
+        );
         Self {
             fonts,
+            symbols: FontSystem::new_with_locale_and_db("en".into(), symbols),
+            symbol_cache: SwashCache::new(),
             cache: SwashCache::new(),
             round: true,
             selection: None,
@@ -37,22 +54,36 @@ impl Painter {
         bounds: [f32; 4],
         size: f32,
         c: u32,
-        center: bool,
+        kind: TextKind,
     ) {
+        let (fonts, cache) = if kind == TextKind::Icon {
+            (&mut self.symbols, &mut self.symbol_cache)
+        } else {
+            (&mut self.fonts, &mut self.cache)
+        };
+        let center = kind != TextKind::Draft;
         let [x, y, w, h] = bounds;
         let size = size.max(1.);
-        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.3));
+        let mut buffer = Buffer::new(fonts, Metrics::new(size, size * 1.3));
         if center {
-            buffer.set_wrap(&mut self.fonts, Wrap::None);
+            buffer.set_wrap(fonts, Wrap::None);
         }
-        buffer.set_size(&mut self.fonts, Some(w.max(1.)), None);
-        let attrs = Attrs::new().family(if self.round {
-            Family::Name("Quicksand")
-        } else {
-            Family::SansSerif
-        });
-        buffer.set_text(&mut self.fonts, s, &attrs, Shaping::Advanced);
-        buffer.shape_until_scroll(&mut self.fonts, false);
+        buffer.set_size(fonts, Some(w.max(1.)), None);
+        let attrs = Attrs::new()
+            .weight(cosmic_text::Weight(if kind == TextKind::Icon {
+                400
+            } else {
+                550
+            }))
+            .family(if kind == TextKind::Icon {
+                Family::Name("NoorType Symbols")
+            } else if self.round {
+                Family::Name("Quicksand")
+            } else {
+                Family::SansSerif
+            });
+        buffer.set_text(fonts, s, &attrs, Shaping::Advanced);
+        buffer.shape_until_scroll(fonts, false);
         let width = buffer.layout_runs().next().map_or(0., |r| r.line_w);
         let height = buffer.layout_runs().count() as f32 * size * 1.3;
         let left = if center { x - width * 0.5 } else { x };
@@ -83,8 +114,8 @@ impl Painter {
         let stride = pix.width() as usize;
         let pixels = pix.pixels_mut();
         buffer.draw(
-            &mut self.fonts,
-            &mut self.cache,
+            fonts,
+            cache,
             Color::rgba(r, g, b, a),
             |dx, dy, _, _, color| {
                 let px = left.round() as i32 + dx;
@@ -179,7 +210,7 @@ impl Painter {
             ],
             21. * unit,
             fg,
-            false,
+            TextKind::Draft,
         );
         for d in &f.draw {
             match *d {
@@ -238,7 +269,15 @@ impl Painter {
                     [x * sx, top + y * sy, width * sx, 0.],
                     size * unit,
                     c,
-                    true,
+                    TextKind::Label,
+                ),
+                Draw::Icon(x, y, size, width, glyph, c) => self.text(
+                    &mut pix,
+                    &glyph.to_string(),
+                    [x * sx, top + y * sy, width * sx, 0.],
+                    size * unit,
+                    c,
+                    TextKind::Icon,
                 ),
                 Draw::Line(x, y, a, b, width, c) => {
                     let mut path = PathBuilder::new();

@@ -9,4 +9,5 @@ fi
 cargo build --release --locked --lib --target wasm32-unknown-unknown
 mkdir -p build/web
 wasm-bindgen --target web --out-dir build/web target/wasm32-unknown-unknown/release/noortype.wasm
+cp ../app/src/main/assets/font/symbols.ttf ../app/src/main/assets/font/Material-LICENSE.txt build/web/
 cp web/* ../app/src/main/assets/font/quicksand.ttf ../app/src/main/assets/font/OFL.txt build/web/
