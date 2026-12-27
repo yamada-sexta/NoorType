@@ -9,8 +9,11 @@ publish = false
 [lib]
 crate-type = ["lib", "cdylib"]
 
+[features]
+default = ["jni"]
+
 [dependencies]
-jni = { version = "0.21", default-features = false }
+jni = { version = "0.21", default-features = false, optional = true }
 
 [profile.release]
 lto = true

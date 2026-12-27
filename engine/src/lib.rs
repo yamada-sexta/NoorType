@@ -13,6 +13,7 @@ pub mod dictionary;
 pub mod engine;
 pub mod gestures;
 mod hash;
+#[cfg(feature = "jni")]
 mod jni;
 pub mod keyboard;
 pub mod keys;
