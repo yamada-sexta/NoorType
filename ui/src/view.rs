@@ -571,7 +571,7 @@ impl View {
         let keys = if app.page == Page::Letters {
             app.bounds.clone()
         } else {
-            layout(&app.settings, app.page)
+            layout(&app.settings, app.page, false)
         };
         for (key, r) in keys {
             let r = app.projected(r);
@@ -666,12 +666,12 @@ impl View {
     }
 }
 
-fn layout(s: &Settings, page: Page) -> Vec<(Action, Rect)> {
+fn layout(s: &Settings, page: Page, search: bool) -> Vec<(Action, Rect)> {
     use Action::*;
     let mut keys = vec![];
     let letters = page == Page::Letters;
     let rows = 4 + usize::from(s.digits && letters);
-    let top = if letters && s.compact {
+    let top = if letters && s.compact && !search {
         0.
     } else {
         s.bar_height()
@@ -797,7 +797,7 @@ fn layout(s: &Settings, page: Page) -> Vec<(Action, Rect)> {
 
 impl App {
     pub(crate) fn geometry(&mut self) {
-        self.bounds = layout(&self.settings, Page::Letters);
+        self.bounds = layout(&self.settings, Page::Letters, self.search);
         let shapes: Vec<_> = self
             .bounds
             .iter()
@@ -957,15 +957,35 @@ impl View {
             }
             Page::Edit => {
                 cols = 4;
-                rows = 2;
-                for (i, label) in ["←", "↑", "↓", "→", "Copy all", "Paste", "Home", "End"]
-                    .iter()
-                    .enumerate()
-                {
+                rows = 4;
+                for (i, label) in [
+                    (8, "Undo"),
+                    (9, "Redo"),
+                    (10, "Select all"),
+                    (
+                        11,
+                        if app.editor.selecting {
+                            "Selecting"
+                        } else {
+                            "Select"
+                        },
+                    ),
+                    (6, "Home"),
+                    (1, "↑"),
+                    (7, "End"),
+                    (12, "Cut"),
+                    (0, "←"),
+                    (2, "↓"),
+                    (3, "→"),
+                    (4, "Copy"),
+                    (13, "⇤ Word"),
+                    (15, "⌫"),
+                    (14, "Word ⇥"),
+                    (5, "Paste"),
+                ] {
                     add(Edit(i), label);
                 }
                 if s.prefs.clipboard && app.normal.is_none() {
-                    rows = 3;
                     add(Open(Page::Clips), "Clipboard");
                 }
                 "Edit text".into()
@@ -980,6 +1000,9 @@ impl View {
                     "Less often",
                     "Favorite",
                     "Never",
+                    "Always lower",
+                    "Always Title",
+                    "Always CAPS",
                 ]
                 .iter()
                 .enumerate()

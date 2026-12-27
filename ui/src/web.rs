@@ -19,6 +19,9 @@ impl KeyboardView {
     pub fn context(&mut self, before: &str, after: &str) {
         self.0.context(before, after);
     }
+    pub fn select(&mut self, before: &str, after: &str, anchor: usize) {
+        self.0.select(before, after, anchor);
+    }
     pub fn paste(&mut self, text: &str) {
         self.0.paste(text);
     }

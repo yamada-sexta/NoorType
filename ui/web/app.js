@@ -24,7 +24,7 @@ function feedback(touch, tick) {
     oscillator.start(t);
     oscillator.stop(t+.033);
 }
-let pending = false, lastText = "", lastCaret = 0, privateMode = false;
+let pending = false, lastText = "", lastCaret = 0, lastAnchor=0, privateMode = false;
 const time = () => (performance.timeOrigin + performance.now()) / 1000;
 const persist = () => {
     const state = app.save();
@@ -38,16 +38,19 @@ function schedule() {
     pending = true;
 }
 function sync() {
-    const caret = pad.selectionStart;
-    if (lastText === pad.value && lastCaret === caret) return;
+    const backwards = pad.selectionDirection === "backward";
+    const caret = backwards ? pad.selectionStart : pad.selectionEnd;
+    const anchor = backwards ? pad.selectionEnd : pad.selectionStart;
+    if (lastText === pad.value && lastCaret === caret && lastAnchor === anchor) return;
+    lastAnchor = anchor;
     lastText = pad.value;
     lastCaret = caret;
-    app.context(lastText.slice(0, caret), lastText.slice(caret));
+    app.select(lastText.slice(0, caret), lastText.slice(caret), anchor);
     schedule();
 }
-async function copy() {
+async function copy(text = pad.value) {
     try {
-        await navigator.clipboard.writeText(pad.value);
+        await navigator.clipboard.writeText(text);
         status.textContent = "Text copied";
     } catch { status.textContent = "Clipboard unavailable"; }
 }
@@ -89,17 +92,19 @@ function render() {
         status.textContent = f.private ? "Private mode" : "On-device typing";
         privateMode = f.private;
     }
-    if (f.command === "copy") copy();
+    if (f.command === "copy") copy(f.copy);
     if (f.command === "paste") {
         navigator.clipboard?.readText().then(text => { app.paste(text); schedule(); })
             .catch(() => status.textContent = "Clipboard unavailable");
     }
     const text = f.before + f.after;
-    if (text !== lastText || lastCaret !== f.before.length) {
+    const anchor = f.anchor ?? f.before.length;
+    if (text !== lastText || lastCaret !== f.before.length || lastAnchor !== anchor) {
+        lastAnchor = anchor;
         lastText = text;
         lastCaret = f.before.length;
         if (pad.value !== text) pad.value = text;
-        pad.setSelectionRange(lastCaret, lastCaret);
+        pad.setSelectionRange(Math.min(anchor,lastCaret),Math.max(anchor,lastCaret),anchor>lastCaret?"backward":"forward");
         if (!f.after.length) pad.scrollTop = pad.scrollHeight;
     }
     canvas.style.setProperty("--scale", f.height);
@@ -177,9 +182,9 @@ for (const [phase,name] of ["pointerdown","pointermove","pointerup","pointercanc
     });
 }
 canvas.oncontextmenu = e => e.preventDefault();
-document.querySelector("#copy").onclick = copy;
+document.querySelector("#copy").onclick = () => copy();
 document.querySelector("#clear").onclick = () => { pad.value = ""; sync(); pad.focus(); };
-pad.oninput = pad.onkeyup = pad.onclick = sync;
+pad.onselect = pad.oninput = pad.onkeyup = pad.onclick = sync;
 window.addEventListener("blur", () => { app.cancel(); persist(); schedule(); });
 window.addEventListener("pagehide", persist);
 window.addEventListener("resize", schedule);

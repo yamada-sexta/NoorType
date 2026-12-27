@@ -37,6 +37,10 @@ impl App {
     }
 
     pub(crate) fn predict(&mut self) {
+        if self.current.is_empty() {
+            self.checkpoint();
+            self.remove_selection();
+        }
         self.current = self
             .kb
             .composer
@@ -86,7 +90,7 @@ impl App {
         text
     }
 
-    fn tell(&mut self) {
+    pub(crate) fn tell(&mut self) {
         let lock = self.shift() == Shift::Lock;
         self.kb.composer.set_text_before(&self.before, self.now);
         if lock {
@@ -97,7 +101,7 @@ impl App {
 
     // Only remember explicit clipboard operations, never read the system
     // clipboard in the background. Pinned items are the only ones saved.
-    fn remember_clip(&mut self, text: &str) {
+    pub(crate) fn remember_clip(&mut self, text: &str) {
         if self.secure
             || self.normal.is_some()
             || self.search
@@ -126,6 +130,8 @@ impl App {
             return;
         }
         self.settle();
+        self.checkpoint();
+        self.remove_selection();
         self.before.push_str(text);
         self.kb.spacing.reset();
         self.tell();
@@ -166,6 +172,8 @@ impl App {
             self.insert(&c.to_string());
             return;
         }
+        self.checkpoint();
+        self.remove_selection();
         let edit = if c == ' ' {
             self.kb.spacing.space(&self.before, self.now)
         } else {
@@ -199,8 +207,16 @@ impl App {
             }
             return;
         }
+        if self.editor.selected {
+            self.command = "edit0:15".into();
+            return;
+        }
         if self.kb.composer.undo() {
             self.predict();
+            return;
+        }
+        self.checkpoint();
+        if self.remove_selection() {
             return;
         }
         if action == BackspaceAction::DeleteWord
@@ -289,6 +305,8 @@ impl App {
     }
 
     fn replace(&mut self, text: &str) {
+        self.checkpoint();
+        self.editor.anchor = None;
         self.corrected(self.selected, Some(text));
         if let Some(word) = self.history.get(self.selected) {
             let from = &self.before[word.range.clone()];
@@ -463,7 +481,7 @@ impl App {
             Next => self.offset += 1,
             Find => {
                 self.open(Page::Letters);
-                self.search = true;
+                self.set_search(true);
                 self.query.clear();
             }
             Recent => {
@@ -476,7 +494,10 @@ impl App {
                 if self.replace_emoji
                     && let Some(w) = self.history.first()
                 {
-                    self.before.replace_range(w.range.clone(), glyph);
+                    let range = w.range.clone();
+                    self.checkpoint();
+                    self.editor.anchor = None;
+                    self.before.replace_range(range, glyph);
                     self.kb.spacing.reset();
                     self.tell();
                 } else {
@@ -499,32 +520,42 @@ impl App {
             }
             Rate(i) => {
                 if let Some(word) = self.alternatives.first().cloned() {
+                    let before = self
+                        .history
+                        .get(self.selected)
+                        .map_or("", |w| &self.before[..w.range.start]);
                     match i {
-                        0 => self.replace(&word.to_lowercase()),
-                        1 => self.replace(
-                            &word
-                                .chars()
-                                .enumerate()
-                                .map(|(i, c)| {
-                                    if i == 0 {
-                                        noortype_engine::text::to_upper(c)
-                                    } else {
-                                        c
-                                    }
-                                })
-                                .collect::<String>(),
-                        ),
-                        2 => self.replace(&word.to_uppercase()),
-                        _ => self.kb.composer.rate(
+                        0..=2 | 8..=10 => {
+                            let form = match i {
+                                0 | 8 => word.to_lowercase(),
+                                1 | 9 => {
+                                    let lower = word.to_lowercase();
+                                    let mut chars = lower.chars();
+                                    chars
+                                        .next()
+                                        .into_iter()
+                                        .map(noortype_engine::text::to_upper)
+                                        .chain(chars)
+                                        .collect()
+                                }
+                                _ => word.to_uppercase(),
+                            };
+                            if i >= 8 {
+                                self.kb.composer.rate(&form, Rating::Learn);
+                            }
+                            if self.selected != usize::MAX && form != word {
+                                self.replace(&form);
+                            }
+                        }
+                        3 => {
+                            let written = self.kb.composer.written_as(&word, before);
+                            self.kb.composer.rate(&written, Rating::Learn);
+                        }
+                        4..=7 => self.kb.composer.rate(
                             &word,
-                            [
-                                Rating::Learn,
-                                Rating::Up,
-                                Rating::Down,
-                                Rating::Favorite,
-                                Rating::Never,
-                            ][i - 3],
+                            [Rating::Up, Rating::Down, Rating::Favorite, Rating::Never][i - 4],
                         ),
+                        _ => return,
                     }
                     self.dirty = true;
                 }
@@ -560,31 +591,7 @@ impl App {
             }
             ClearClips => self.clips.clear(),
             Clip(_) | Pin(_) => (),
-            Edit(i) => match i {
-                0..=3 => self.cursor(
-                    [
-                        CursorStep::Left,
-                        CursorStep::Up,
-                        CursorStep::Down,
-                        CursorStep::Right,
-                    ][i],
-                ),
-                4 => {
-                    self.remember_clip(&(self.before.clone() + &self.after));
-                    self.command = "copy".into();
-                }
-                5 => self.command = "paste".into(),
-                6 => {
-                    self.after.insert_str(0, &self.before);
-                    self.before.clear();
-                    self.tell();
-                }
-                _ => {
-                    self.before.push_str(&self.after);
-                    self.after.clear();
-                    self.tell();
-                }
-            },
+            Edit(i) => self.edit(i),
         }
     }
 }

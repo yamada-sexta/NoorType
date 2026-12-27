@@ -20,7 +20,7 @@ Cargo fetches [Nori from Shrimply](https://github.com/soirihiroka/shrimply/tree/
     cd ui
     cargo run --locked
 
-Swipe with the mouse or a touchscreen, or use the physical keyboard. Use Ctrl+C and Ctrl+V (Command on Mac) to copy the whole draft and paste. The menu also has an **Edit text** page. The app stores keyboard preferences and learning data in its local data directory. It does not save the draft.
+Swipe with the mouse or a touchscreen, or use the physical keyboard. Use Ctrl (Command on Mac) with A, C, X, V, Z and Shift+Z to select all, copy, cut, paste, undo and redo. Copy without a selection copies the draft. **Edit text** also offers selection, arrow keys and word jumps. In an input method, the receiving app handles those commands and may support only some of them. The app stores keyboard preferences and learning data in its local data directory. It does not save the draft.
 
 ### Linux input method
 
@@ -32,7 +32,7 @@ With IBus running, install the system Python bindings for GObject, GTK 3, IBus a
 
     ibus engine noortype
 
-The component lasts for this session. Switch to your previous input method before stopping the panel. It only edits text entered through the panel since focus changed. It hides in fields marked private or hidden. Window placement depends on the compositor.
+The component lasts for this session. Switch to your previous input method before stopping the panel. Word correction applies to the text entered through the panel since focus changed. For reliable replacement use a client that supports IBus surrounding text. It hides in fields marked private or hidden. Window placement depends on the compositor.
 
 ### Browser
 
@@ -49,7 +49,7 @@ Build the fork as described below. Select **Try the Nori keyboard** in NoorTypeâ
 
 ### Gestures
 
-Swipe up from **123** and lift over a recent emoji to insert it. Drag away to cancel. Swipe down from **123** for the full picker, or down from **X** to replace the preceding word with a matching emoji. Hold the period key for punctuation. Hold a word in the bar to change its spelling or rating.
+Swipe up from **123** and lift over a recent emoji to insert it. Drag away to cancel. Swipe down from **123** for the full picker, or down from **X** to replace the preceding word with a matching emoji. Hold the period key for punctuation. Hold a word in the bar to change its spelling or rating. Choose an **Always** spelling to teach the keyboard how to capitalize it.
 
 ### Typing and preferences
 

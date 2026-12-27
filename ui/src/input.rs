@@ -359,6 +359,8 @@ impl App {
             after: self.after.clone(),
             file: self.file.take(),
             command: std::mem::take(&mut self.command),
+            copy: self.editor.copy.take(),
+            anchor: self.selection_utf16(),
             dark: self.dark(),
             private: self.normal.is_some(),
             haptics: self.settings.haptics,

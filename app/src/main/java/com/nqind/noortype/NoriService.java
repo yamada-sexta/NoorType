@@ -38,7 +38,7 @@ public final class NoriService extends InputMethodService {
 
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int a, int b) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, a, b);
-        if (keyboard != null) keyboard.selection(start);
+        if (keyboard != null) keyboard.selection(start,end);
     }
 
     @Override public void onFinishInputView(boolean finishing) {

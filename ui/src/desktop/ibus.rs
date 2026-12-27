@@ -11,11 +11,13 @@ enum Event {
     Paste(String),
     Frame,
     Reset,
+    Edited,
 }
 
 pub fn run() {
     let file = settings_file();
     let mut app = App::new(&load(&file));
+    app.external_editor();
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         let Ok(event) = serde_json::from_str(&line) else {
@@ -24,9 +26,11 @@ pub fn run() {
         match event {
             Event::Pointer(id, phase, x, y) => app.pointer(id, phase, x, y, now()),
             Event::Paste(text) => app.paste(&text),
+            Event::Edited => app.context("", ""),
             Event::Reset => {
                 save(&mut app, &file);
                 app = App::new(&load(&file));
+                app.external_editor();
             }
             Event::Frame => {
                 let mut frame = app.frame(now());

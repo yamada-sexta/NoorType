@@ -45,6 +45,7 @@ final class NoriView extends View {
     private final Typeface rounded;
     private float scale = 1;
     private int cursor;
+    private boolean selected;
     private final Runnable enter;
 
     NoriView(Context context, Supplier<InputConnection> editor, Runnable enter) {
@@ -71,6 +72,7 @@ final class NoriView extends View {
         if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE)
             flags |= LANDSCAPE;
         event(handle, CREATE, flags | night(getContext()), 0, 0, epoch + SystemClock.uptimeMillis() / 1000., prefs.getString("state", ""), "");
+        selected=false;
         ready = true;
         sync();
         invalidate();
@@ -101,6 +103,11 @@ final class NoriView extends View {
         if (secure) return;
         InputConnection ic = editor.get();
         if (ic == null) return;
+        boolean selection = !android.text.TextUtils.isEmpty(ic.getSelectedText(0));
+        if (selected != selection) {
+            selected = selection;
+            event(handle, 9, selected ? 1 : 0, 0, 0, 0, "", "");
+        }
         String left = string(ic.getTextBeforeCursor(1024, 0)), right = string(ic.getTextAfterCursor(1024, 0));
         if (before.endsWith(left) && after.startsWith(right)
                 && (left.length() == 1024 || left.equals(before)) && (right.length() == 1024 || right.equals(after))) return;
@@ -109,11 +116,38 @@ final class NoriView extends View {
         event(handle, CONTEXT, 0, 0, 0, epoch + SystemClock.uptimeMillis() / 1000., before, after);
     }
 
-    void selection(int position) {
-        if (!ready || position == cursor) return;
+    void selection(int position, int end) {
+        if (!ready || position == cursor && (position != end) == selected) return;
         cursor = position;
         sync();
         invalidate();
+    }
+
+    private void edit(InputConnection ic, int action, boolean selecting) {
+        int menu = 0;
+        switch (action) {
+            case 4: menu = android.R.id.copy; break;
+            case 8: menu = android.R.id.undo; break;
+            case 9: menu = android.R.id.redo; break;
+            case 10: menu = android.R.id.selectAll; break;
+            case 12: menu = android.R.id.cut; break;
+        }
+        if (menu != 0) {
+            ic.performContextMenuAction(menu);
+        } else {
+            int[] keys = {KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0, 0,
+                    KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, 0, 0, 0, 0, 0,
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DEL};
+            if (action < 0 || action >= keys.length || keys[action] == 0) return;
+            int meta = selecting && action != 15 ? KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON : 0;
+            if (action == 13 || action == 14) meta |= KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
+            long now = SystemClock.uptimeMillis();
+            for (int phase : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
+                ic.sendKeyEvent(new KeyEvent(now, now, phase, keys[action], 0, meta, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,
+                        0, KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE));
+        }
+        post(() -> { if (ready) { sync(); invalidate(); } });
     }
 
     private void update(JSONObject frame) throws JSONException {
@@ -126,6 +160,10 @@ final class NoriView extends View {
                 ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
             } else if (command.equals("type\n")) enter.run();
             else if (command.startsWith("type")) ic.commitText(command.substring(4), 1);
+            return;
+        }
+        if (command.startsWith("edit")) {
+            edit(ic, Integer.parseInt(command.substring(6)), command.charAt(4) == '1');
             return;
         }
         if (command.equals("copy") || command.equals("paste")) {

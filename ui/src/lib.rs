@@ -3,6 +3,7 @@
 mod android;
 mod arc;
 mod edit;
+mod editor;
 mod files;
 use files::{Data, Recording};
 pub use files::{Document, MAX_IMPORT, Transfer};
@@ -213,6 +214,8 @@ pub struct Frame {
     pub before: String,
     pub after: String,
     pub command: String,
+    pub copy: Option<String>,
+    pub anchor: Option<usize>,
     pub file: Option<Transfer>,
     pub dark: bool,
     pub private: bool,
@@ -225,6 +228,7 @@ pub struct Frame {
 
 pub struct App {
     settings: Settings,
+    editor: editor::Editor,
     kb: Keyboard,
     normal: Option<Keyboard>,
     before: String,
@@ -301,6 +305,7 @@ impl App {
         let peck = settings.prefs.peck;
         let mut app = Self {
             settings,
+            editor: editor::Editor::default(),
             kb,
             normal: None,
             before: String::new(),
@@ -397,6 +402,7 @@ impl App {
         self.cancel();
         self.current.clear();
         self.kb.composer.engine.clear();
+        self.editor.anchor = None;
         self.before = before.to_owned();
         self.after = after.to_owned();
         self.recording = Recording::default();
@@ -421,6 +427,7 @@ impl App {
         self.history.clear();
         self.times.clear();
         self.clips.clear();
+        self.editor.clear();
         self.configure();
         let context = if self.normal.is_some() {
             self.before.as_str()
@@ -439,12 +446,24 @@ impl App {
         }
     }
 
+    fn set_search(&mut self, active: bool) {
+        if self.search != active {
+            self.search = active;
+            if self.settings.compact {
+                self.geometry();
+            }
+        }
+    }
+
     fn open(&mut self, page: Page) {
         self.notice = "";
         if page == Page::Emoji && self.page != page {
             self.emoji_start = self.now;
         }
         self.page = page;
+        if page != Page::Edit {
+            self.editor.selecting = false;
+        }
         self.offset = 0;
         if page == Page::Words {
             self.words = self
@@ -462,7 +481,7 @@ impl App {
             self.replace_emoji = false;
         }
         if page != Page::Letters {
-            self.search = false;
+            self.set_search(false);
             self.naming = false;
         }
     }

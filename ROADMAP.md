@@ -15,7 +15,9 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Import and export learning files and optionally save, clear and export corrected swipes for replay
 - [x] Timing, capitalization, phrases, bar modes, punctuation, key faces, hints, font, feedback and clipboard pins
 - [x] Hold and slide over recent emoji, cancel by dragging away, and hold period for punctuation
-- [ ] Test more IME clients, selection handling and Wayland compositors. Package for additional operating systems
+- [x] Select, cut, copy, paste, move by word, undo and redo. Teach capitalization from the word menu
+- [x] Test selection and field changes in an external Android editor, IBus commits under X11 and panel rendering under Mutter Wayland
+- [ ] Package the standalone desktop app for Linux, macOS and Windows
 
 ## Custom owner-injected tasks that I believe are more important first
 

@@ -46,7 +46,7 @@ fn save(app: &mut App, file: &Option<PathBuf>) {
     if app.dirty()
         && let Some(path) = file
     {
-        let tmp = path.with_extension("tmp");
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
         if fs::create_dir_all(path.parent().unwrap())
             .and_then(|_| fs::write(&tmp, app.save()))
             .and_then(|_| fs::rename(tmp, path))
@@ -81,14 +81,11 @@ fn transfer(app: &mut App, file: &Transfer) {
 }
 
 impl Host {
-    fn clipboard(&mut self, copy: bool) {
-        if let Some(clipboard) = &mut self.clipboard {
-            if copy {
-                let frame = self.app.frame(now());
-                let _ = clipboard.set_text(frame.before + &frame.after);
-            } else if let Ok(text) = clipboard.get_text() {
-                self.app.paste(&text);
-            }
+    fn paste(&mut self) {
+        if let Some(clipboard) = &mut self.clipboard
+            && let Ok(text) = clipboard.get_text()
+        {
+            self.app.paste(&text);
         }
     }
 
@@ -102,8 +99,12 @@ impl Host {
             transfer(&mut self.app, file);
         }
         match frame.command.as_str() {
-            "copy" => self.clipboard(true),
-            "paste" => self.clipboard(false),
+            "copy" => {
+                if let (Some(clipboard), Some(text)) = (&mut self.clipboard, &frame.copy) {
+                    let _ = clipboard.set_text(text);
+                }
+            }
+            "paste" => self.paste(),
             _ => {}
         }
         if !frame.active {
@@ -205,12 +206,28 @@ impl ApplicationHandler for Host {
                     Key::Named(NamedKey::Backspace) => self.app.back(),
                     Key::Named(NamedKey::Enter) => self.app.insert("\n"),
                     Key::Named(NamedKey::Space) => self.app.insert(" "),
-                    Key::Named(NamedKey::ArrowLeft) => self.app.arrow(0),
-                    Key::Named(NamedKey::ArrowUp) => self.app.arrow(1),
-                    Key::Named(NamedKey::ArrowDown) => self.app.arrow(2),
-                    Key::Named(NamedKey::ArrowRight) => self.app.arrow(3),
-                    Key::Character("c") if shortcut => self.clipboard(true),
-                    Key::Character("v") if shortcut => self.clipboard(false),
+                    Key::Named(NamedKey::ArrowLeft) => self
+                        .app
+                        .navigate(if shortcut { 13 } else { 0 }, self.modifiers.shift_key()),
+                    Key::Named(NamedKey::ArrowUp) => {
+                        self.app.navigate(1, self.modifiers.shift_key())
+                    }
+                    Key::Named(NamedKey::ArrowDown) => {
+                        self.app.navigate(2, self.modifiers.shift_key())
+                    }
+                    Key::Named(NamedKey::ArrowRight) => self
+                        .app
+                        .navigate(if shortcut { 14 } else { 3 }, self.modifiers.shift_key()),
+                    Key::Character("c") if shortcut => self.app.edit(4),
+                    Key::Character("x") if shortcut => self.app.edit(12),
+                    Key::Character("a") if shortcut => self.app.edit(10),
+                    Key::Character("z") if shortcut => self
+                        .app
+                        .edit(if self.modifiers.shift_key() { 9 } else { 8 }),
+                    Key::Character("y") if shortcut => self.app.edit(9),
+                    Key::Named(NamedKey::Home) => self.app.navigate(6, self.modifiers.shift_key()),
+                    Key::Named(NamedKey::End) => self.app.navigate(7, self.modifiers.shift_key()),
+                    Key::Character("v") if shortcut => self.paste(),
                     Key::Character(s) if !shortcut => self.app.insert(s),
                     _ => return,
                 }

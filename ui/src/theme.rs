@@ -406,7 +406,7 @@ impl App {
             }
             Rename => {
                 self.open(Page::Letters);
-                self.search = true;
+                self.set_search(true);
                 self.naming = true;
                 self.query.clear();
             }

@@ -456,3 +456,56 @@ fn hold_period_offers_punctuation() {
     app.pointer(2, 3, p.x, p.y, 2.6);
     assert!(app.choices.is_empty() && app.visible().is_empty());
 }
+
+#[test]
+fn selections_replace_unicode_and_support_undo() {
+    let mut app = ready();
+    app.select("a", "👩🏽‍🚀b", 1 + "👩🏽‍🚀".encode_utf16().count());
+    assert_eq!(app.copy_text(), "👩🏽‍🚀");
+    app.paste("new");
+    assert_eq!(app.visible() + &app.after, "anewb");
+    app.edit(8);
+    assert_eq!(app.copy_text(), "👩🏽‍🚀");
+    app.edit(9);
+    assert_eq!(app.visible() + &app.after, "anewb");
+    app.edit(10);
+    app.edit(12);
+    assert_eq!(app.frame(2.).copy.as_deref(), Some("anewb"));
+    assert_eq!(app.before, "");
+    app.insert("one two");
+    app.navigate(13, true);
+    assert_eq!(app.copy_text(), "two");
+    app.back();
+    assert_eq!(app.before, "one ");
+}
+
+#[test]
+fn replacing_selected_text_with_a_swipe_keeps_the_suffix() {
+    let mut app = ready();
+    app.select("before old", " after", 7);
+    type_word(&mut app, "hello");
+    app.settle();
+    assert_eq!(app.before, "before hello");
+    assert_eq!(app.after, " after");
+}
+
+#[test]
+fn permanent_case_and_compact_search() {
+    let mut app = ready();
+    type_word(&mut app, "hello");
+    app.word_menu(0, true);
+    app.activate(Action::Rate(10));
+    assert_eq!(app.before, "HELLO");
+    let mut restored = App::new(&app.save());
+    assert_eq!(restored.kb.composer.written_as("hello", "say "), "HELLO");
+
+    restored.settings.compact = true;
+    restored.configure();
+    restored.activate(Action::Find);
+    restored.frame(2.);
+    assert!(center(&restored, Action::Letter('q')).y > restored.settings.bar_height());
+    restored.open(Page::Emoji);
+    restored.open(Page::Letters);
+    restored.frame(3.);
+    assert!(center(&restored, Action::Letter('q')).y < restored.settings.bar_height());
+}

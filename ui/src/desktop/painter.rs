@@ -6,6 +6,7 @@ pub struct Painter {
     fonts: FontSystem,
     cache: SwashCache,
     round: bool,
+    selection: Option<(cosmic_text::Cursor, cosmic_text::Cursor)>,
 }
 
 fn paint(c: u32) -> Paint<'static> {
@@ -25,6 +26,7 @@ impl Painter {
             fonts,
             cache: SwashCache::new(),
             round: true,
+            selection: None,
         }
     }
 
@@ -60,6 +62,24 @@ impl Painter {
             y - (height - h).max(0.)
         };
         let [r, g, b, a] = c.to_le_bytes();
+        if !center && let Some((a, b)) = self.selection {
+            for run in buffer.layout_runs() {
+                if let Some((offset, width)) = run.highlight(a, b) {
+                    let y0 = top + run.line_top;
+                    let y1 = y0 + run.line_height;
+                    if y1 > y
+                        && let Some(rect) = tiny_skia::Rect::from_xywh(
+                            left + offset,
+                            y0.max(y),
+                            width,
+                            y1 - y0.max(y),
+                        )
+                    {
+                        pix.fill_rect(rect, &paint(0x8844af95), Transform::identity(), None);
+                    }
+                }
+            }
+        }
         let stride = pix.width() as usize;
         let pixels = pix.pixels_mut();
         buffer.draw(
@@ -110,8 +130,34 @@ impl Painter {
         let unit = sx.min(sy);
         let tr = Transform::from_row(sx, 0., 0., sy, 0., top);
         let empty = f.before.is_empty() && f.after.is_empty();
+        self.selection = f.anchor.and_then(|n| {
+            let caret = f.before.encode_utf16().count();
+            if n == caret {
+                return None;
+            }
+            let cursor = |n: usize| {
+                let mut pos = cosmic_text::Cursor::new(0, 0);
+                let mut count = 0;
+                for c in f.before.chars().chain(f.after.chars()) {
+                    if count >= n {
+                        break;
+                    }
+                    count += c.len_utf16();
+                    if c == '\n' {
+                        pos.line += 1;
+                        pos.index = 0;
+                    } else {
+                        pos.index += c.len_utf8();
+                    }
+                }
+                pos
+            };
+            Some((cursor(caret.min(n)), cursor(caret.max(n))))
+        });
         let text = if empty {
             "Tap or swipe a word…".into()
+        } else if self.selection.is_some() {
+            format!("{}{}", f.before, f.after)
         } else {
             format!("{}│{}", f.before, f.after)
         };

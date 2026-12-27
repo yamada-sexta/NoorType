@@ -16,7 +16,9 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GLib, Gtk, IBus, Pango, PangoCairo  # noqa: E402
 
-BINARY = Path(__file__).parent / "target/debug/noortype"
+BINARY = Path(__file__).parent / "noortype"
+if not BINARY.is_file():
+    BINARY = Path(__file__).parent / "target/debug/noortype"
 
 
 class Panel(Gtk.Window):
@@ -120,11 +122,28 @@ class Panel(Gtk.Window):
         elif left != self.before:
             prefix = len(os.path.commonprefix([left, self.before]))
             count = len(self.before) - prefix
-            if count:
+            if count and self.engine.surrounding:
+                # A mouse click can move the cursor without a key event.
+                # Only replace our suffix. Keep client text out of the helper.
+                text, cursor, anchor = self.engine.get_surrounding_text()
+                if cursor != anchor or not text.get_text()[:cursor].endswith(
+                    self.before[prefix:]
+                ):
+                    self.engine.do_reset()
+                    return False
                 self.engine.delete_surrounding_text(-count, count)
+            elif count:
+                for _ in range(count):
+                    self.forward_edit("edit0:15")
             if left[prefix:]:
                 self.engine.commit_text(IBus.Text.new_from_string(left[prefix:]))
         self.before, self.after = left, right
+        if frame["command"].startswith("edit"):
+            self.forward_edit(frame["command"])
+            self.before = self.after = ""
+            self.send("edited")
+            self.timer = GLib.timeout_add(16, self.tick)
+            return False
         if frame["command"] == "copy":
             Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(left + right, -1)
         if frame["command"] == "paste":
@@ -137,6 +156,36 @@ class Panel(Gtk.Window):
         if frame["active"] or frame["command"] == "paste":
             self.timer = GLib.timeout_add(16, self.tick)
         return False
+
+    def forward_edit(self, command):
+        action = int(command[6:])
+        keys = {
+            0: IBus.KEY_Left,
+            1: IBus.KEY_Up,
+            2: IBus.KEY_Down,
+            3: IBus.KEY_Right,
+            4: IBus.KEY_c,
+            6: IBus.KEY_Home,
+            7: IBus.KEY_End,
+            8: IBus.KEY_z,
+            9: IBus.KEY_z,
+            10: IBus.KEY_a,
+            12: IBus.KEY_x,
+            13: IBus.KEY_Left,
+            14: IBus.KEY_Right,
+            15: IBus.KEY_BackSpace,
+        }
+        if action not in keys:
+            return
+        mods = (
+            IBus.ModifierType.CONTROL_MASK if action in (4, 8, 9, 10, 12, 13, 14) else 0
+        )
+        if action == 9 or command[4] == "1" and action in (0, 1, 2, 3, 6, 7, 13, 14):
+            mods |= IBus.ModifierType.SHIFT_MASK
+        self.engine.forward_key_event(keys[action], 0, mods)
+        self.engine.forward_key_event(
+            keys[action], 0, mods | IBus.ModifierType.RELEASE_MASK
+        )
 
     def paint(self, widget, ctx):
         ctx.scale(
@@ -198,6 +247,10 @@ class Engine(IBus.Engine):
         self.panel = Panel(self)
         self.focused = False
         self.sensitive = False
+        self.surrounding = False
+
+    def do_set_capabilities(self, caps):
+        self.surrounding = bool(caps & IBus.Capabilite.SURROUNDING_TEXT)
 
     def do_set_content_type(self, purpose, hints):
         self.sensitive = purpose in (
@@ -216,6 +269,8 @@ class Engine(IBus.Engine):
     def show_panel(self):
         if self.sensitive:
             return
+        if self.surrounding:
+            self.get_surrounding_text()
         self.position_panel()
         self.panel.show_all()
         if not self.panel.timer:

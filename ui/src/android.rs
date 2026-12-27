@@ -47,6 +47,7 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
             }
             if op == 0 {
                 let mut app = App::new(&read(&left)?);
+                app.external_editor();
                 app.landscape(id & 16 != 0);
                 app.system_dark(id & 32 != 0);
                 app.secure = id & 1 != 0;
@@ -82,6 +83,7 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
                 5 if !app.secure && id == 0 => app.paste(&read(&left)?),
                 5 if !app.secure => app.insert(&read(&left)?),
                 6 => app.cancel(),
+                9 => app.editor.selected = id != 0,
                 10..=13 => app.pointer(id, (op - 10) as u8, x, y, now),
                 _ => {}
             }
