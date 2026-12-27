@@ -19,3 +19,5 @@ keystore.properties
 
 # Nintype taken apart: decompiled code, its word list and notes about it. NEVER commit any of it, it is not ours.
 /decomp/
+
+/ui/target/

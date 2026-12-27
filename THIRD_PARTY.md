@@ -12,3 +12,4 @@
   Authors, under the SIL Open Font License 1.1, which is next to it.
 - The engine is linked with the Rust standard library and the crates [jni](https://github.com/jni-rs/jni-rs), jni-sys, cesu8, cfg-if, combine, bytes, log, memchr
   and thiserror, all under the MIT license, most of them also under the Apache License 2.0. `cargo tree` in `engine/` lists them.
+- The portable keyboard uses Nori, Panko and Ika from [Shrimply](https://github.com/soirihiroka/shrimply/tree/da743556645c1cd0cb1b8f038e91ec12947551b7), under GPLv3. See `ui/Cargo.lock` for exact source revisions. Run `cargo tree --locked` in `ui/` for the dependencies of the current target.

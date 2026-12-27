@@ -1,0 +1,177 @@
+use cosmic_text::{Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap};
+use noortype::{Draw, Frame, HEIGHT, WIDTH};
+use tiny_skia::{FillRule, LineCap, Paint, PathBuilder, Pixmap, Stroke, Transform};
+
+pub struct Painter {
+    fonts: FontSystem,
+    cache: SwashCache,
+}
+
+fn paint(c: u32) -> Paint<'static> {
+    let mut p = Paint::default();
+    let [r, g, b, a] = c.to_le_bytes();
+    p.set_color_rgba8(r, g, b, a);
+    p
+}
+
+impl Painter {
+    pub fn new() -> Self {
+        let mut fonts = FontSystem::new();
+        fonts.db_mut().load_font_data(
+            include_bytes!("../../../app/src/main/assets/font/quicksand.ttf").to_vec(),
+        );
+        Self {
+            fonts,
+            cache: SwashCache::new(),
+        }
+    }
+
+    fn text(
+        &mut self,
+        pix: &mut Pixmap,
+        s: &str,
+        bounds: [f32; 4],
+        size: f32,
+        c: u32,
+        center: bool,
+    ) {
+        let [x, y, w, h] = bounds;
+        let size = size.max(1.);
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.3));
+        if center {
+            buffer.set_wrap(&mut self.fonts, Wrap::None);
+        }
+        buffer.set_size(&mut self.fonts, Some(w.max(1.)), None);
+        let attrs = Attrs::new().family(Family::Name("Quicksand"));
+        buffer.set_text(&mut self.fonts, s, &attrs, Shaping::Advanced);
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        let width = buffer.layout_runs().next().map_or(0., |r| r.line_w);
+        let height = buffer.layout_runs().count() as f32 * size * 1.3;
+        let left = if center { x - width * 0.5 } else { x };
+        let top = if center {
+            y - height * 0.5
+        } else {
+            y - (height - h).max(0.)
+        };
+        let [r, g, b, a] = c.to_le_bytes();
+        let stride = pix.width() as usize;
+        let pixels = pix.pixels_mut();
+        buffer.draw(
+            &mut self.fonts,
+            &mut self.cache,
+            Color::rgba(r, g, b, a),
+            |dx, dy, _, _, color| {
+                let px = left.round() as i32 + dx;
+                let py = top.round() as i32 + dy;
+                if px < 0
+                    || px as usize >= stride
+                    || py < 0
+                    || (!center && (py as f32) < y)
+                    || (center && (px as f32 - x).abs() > w / 2.)
+                {
+                    return;
+                }
+                let Some(dst) = pixels.get_mut(py as usize * stride + px as usize) else {
+                    return;
+                };
+                let alpha = color.a() as u32;
+                let mix = |old: u8, new: u8| {
+                    ((old as u32 * (255 - alpha) + new as u32 * alpha) / 255) as u8
+                };
+                *dst = tiny_skia::PremultipliedColorU8::from_rgba(
+                    mix(dst.red(), color.r()),
+                    mix(dst.green(), color.g()),
+                    mix(dst.blue(), color.b()),
+                    255,
+                )
+                .unwrap();
+            },
+        );
+    }
+
+    pub fn render(&mut self, f: &Frame, w: u32, h: u32, top: f32, out: &mut [u32]) {
+        let Some(mut pix) = Pixmap::new(w, h) else {
+            return;
+        };
+        pix.fill(if f.dark {
+            tiny_skia::Color::from_rgba8(24, 34, 47, 255)
+        } else {
+            tiny_skia::Color::WHITE
+        });
+        let sx = w as f32 / WIDTH;
+        let sy = (h as f32 - top) / HEIGHT;
+        let unit = sx.min(sy);
+        let tr = Transform::from_row(sx, 0., 0., sy, 0., top);
+        let empty = f.before.is_empty() && f.after.is_empty();
+        let text = if empty {
+            "Tap or swipe a word…".into()
+        } else {
+            format!("{}│{}", f.before, f.after)
+        };
+        let fg = if empty {
+            0xff918779
+        } else if f.dark {
+            0xfffff6f0
+        } else {
+            0xff392812
+        };
+        self.text(
+            &mut pix,
+            &text,
+            [
+                16. * unit,
+                13. * unit,
+                w as f32 - 32. * unit,
+                top - 26. * unit,
+            ],
+            21. * unit,
+            fg,
+            false,
+        );
+        for d in &f.draw {
+            match *d {
+                Draw::Box(x, y, w, h, r, c) => {
+                    let mut path = PathBuilder::new();
+                    let r = r.min(h / 2.).min(w / 2.);
+                    path.move_to(x + r, y);
+                    path.line_to(x + w - r, y);
+                    path.quad_to(x + w, y, x + w, y + r);
+                    path.line_to(x + w, y + h - r);
+                    path.quad_to(x + w, y + h, x + w - r, y + h);
+                    path.line_to(x + r, y + h);
+                    path.quad_to(x, y + h, x, y + h - r);
+                    path.line_to(x, y + r);
+                    path.quad_to(x, y, x + r, y);
+                    path.close();
+                    if let Some(p) = path.finish() {
+                        pix.fill_path(&p, &paint(c), FillRule::Winding, tr, None);
+                    }
+                }
+                Draw::Text(x, y, size, width, ref s, c) => self.text(
+                    &mut pix,
+                    s,
+                    [x * sx, top + y * sy, width * sx, 0.],
+                    size * unit,
+                    c,
+                    true,
+                ),
+                Draw::Line(x, y, a, b, width, c) => {
+                    let mut path = PathBuilder::new();
+                    path.move_to(x, y);
+                    path.line_to(a, b);
+                    let stroke = Stroke {
+                        width,
+                        line_cap: LineCap::Round,
+                        ..Default::default()
+                    };
+                    if let Some(p) = path.finish() {
+                        pix.stroke_path(&p, &paint(c), &stroke, tr, None);
+                    }
+                }
+            }
+        }
+        for (out, pixel) in out.iter_mut().zip(pix.pixels()) {
+            *out = u32::from_be_bytes([0, pixel.red(), pixel.green(), pixel.blue()]);
+        }
+    }
+}

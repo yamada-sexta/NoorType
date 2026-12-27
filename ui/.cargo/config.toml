@@ -1,0 +1,3 @@
+# Android 15 has devices with pages of 16 KB.
+[target.'cfg(target_os = "android")']
+rustflags = ["-Clink-arg=-Wl,-z,max-page-size=16384"]

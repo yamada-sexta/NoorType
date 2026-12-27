@@ -1,0 +1,222 @@
+use super::*;
+
+fn ready() -> App {
+    let mut app = App::new("");
+    app.frame(1.);
+    app
+}
+
+fn center(app: &App, key: Action) -> Vec2 {
+    app.targets
+        .iter()
+        .find(|t| t.action == key)
+        .unwrap_or_else(|| panic!("Missing {key:?}"))
+        .bounds
+        .center()
+}
+
+fn tap(app: &mut App, key: Action) {
+    let p = center(app, key);
+    app.pointer(1, 0, p.x, p.y, app.now + 0.04);
+    app.pointer(1, 2, p.x, p.y, app.now + 0.04);
+    app.frame(app.now);
+}
+
+fn type_word(app: &mut App, word: &str) {
+    for c in word.chars() {
+        tap(app, Action::Letter(c));
+    }
+}
+
+#[test]
+fn pause_and_flow_bar() {
+    for (pause, delay) in [(0, 0.09), (1, 0.25)] {
+        let mut app = ready();
+        app.settings.pause = pause;
+        app.configure();
+        type_word(&mut app, "hello");
+        assert_eq!(app.visible(), "Hello");
+        app.frame(app.now + delay - 0.001);
+        assert!(app.before.is_empty());
+        app.frame(app.now + 0.002);
+        assert_eq!(app.before, "Hello");
+        type_word(&mut app, "world");
+        app.frame(app.now + 1.);
+        assert_eq!(app.before, "Hello world");
+        tap(&mut app, Action::Bar(1));
+        let replacement = app.alternatives[1].clone();
+        tap(&mut app, Action::Pick(1));
+        assert_eq!(app.before, format!("{replacement} world"));
+    }
+}
+
+#[test]
+fn swipe_and_cancel() {
+    let mut app = ready();
+    tap(&mut app, Action::Peck);
+    let points: Vec<_> = "hello"
+        .chars()
+        .map(|c| center(&app, Action::Letter(c)))
+        .collect();
+    app.pointer(1, 0, points[0].x, points[0].y, app.now);
+    for pair in points.windows(2) {
+        for i in 1..=8 {
+            let p = pair[0] + (pair[1] - pair[0]) * (i as f32 / 8.);
+            app.pointer(1, 1, p.x, p.y, app.now + 0.012);
+        }
+    }
+    app.pointer(1, 2, points[4].x, points[4].y, app.now + 0.02);
+    assert!(!app.peck);
+    assert!(app.current.iter().any(|s| s.eq_ignore_ascii_case("hello")));
+    app.frame(app.now + 1.);
+    let word = app.visible();
+    app.pointer(1, 0, 100., 100., app.now);
+    app.pointer(2, 0, 340., 140., app.now);
+    assert_eq!(app.fingers.len(), 2);
+    assert!(app.kb.composer.engine.touch(1).is_some());
+    assert!(app.kb.composer.engine.touch(2).is_some());
+    app.cancel();
+    assert!(!app.kb.composer.engine.is_touching());
+    assert_eq!(app.visible(), word);
+}
+
+#[test]
+fn peck_shift_and_grapheme_delete() {
+    let mut app = ready();
+    tap(&mut app, Action::Peck);
+    tap(&mut app, Action::Shift);
+    type_word(&mut app, "sa");
+    tap(&mut app, Action::Space);
+    tap(&mut app, Action::Space);
+    assert_eq!(app.visible(), "Sa  ");
+    app.insert("👩🏽‍🚀");
+    tap(&mut app, Action::Erase);
+    assert_eq!(app.visible(), "Sa  ");
+}
+
+#[test]
+fn privacy_preserves_text_and_isolates_learning() {
+    let mut app = ready();
+    app.insert("draft ");
+    let saved = app.save();
+    app.private();
+    assert_eq!(app.before, "draft ");
+    type_word(&mut app, "hello");
+    app.settle();
+    app.kb.composer.rate(
+        "uniqueprivateword",
+        noortype_engine::composer::Rating::Learn,
+    );
+    assert_eq!(app.save(), saved);
+    app.private();
+    assert_eq!(app.save(), saved);
+    assert_eq!(app.before, "draft hello");
+}
+
+#[test]
+fn passwords_do_not_enter_the_composer() {
+    let mut app = ready();
+    app.secure = true;
+    app.peck = true;
+    app.configure();
+    app.frame(2.);
+    let saved = app.save();
+    let p = center(&app, Action::Letter('d'));
+    app.pointer(1, 0, p.x, p.y, 2.1);
+    assert!(!app.kb.composer.engine.is_touching());
+    app.pointer(1, 2, p.x, p.y, 2.2);
+    let f = app.frame(2.3);
+    assert_eq!(f.command, "typed");
+    assert!(f.before.is_empty() && app.trail.is_empty());
+    assert_eq!(app.save(), saved);
+}
+
+#[test]
+fn emoji_search_stays_out_of_the_field() {
+    let mut app = ready();
+    tap(&mut app, Action::Open(Page::Emoji));
+    tap(&mut app, Action::Find);
+    type_word(&mut app, "face");
+    assert!(app.before.is_empty());
+    tap(&mut app, Action::Enter);
+    tap(&mut app, Action::Emoji(0));
+    assert_eq!(app.before, "😀");
+    assert_eq!(app.settings.recent, ["😀"]);
+}
+
+#[test]
+fn settings_round_trip_and_keep_letters_reachable() {
+    let mut app = ready();
+    for opt in [3, 4, 6] {
+        app.activate(Action::Option(opt));
+    }
+    app.activate(Action::Shade(2));
+    let mut app = App::new(&app.save());
+    assert!(app.settings.rainbow && app.settings.digits && app.settings.compact);
+    for shape in 0..4 {
+        app.settings.shape = shape;
+        app.configure();
+        app.frame(2.);
+        for c in 'a'..='z' {
+            let key = Action::Letter(c);
+            let point = center(&app, key);
+            assert_eq!(Dispatcher::hit(app.targets.iter(), point), Some(key));
+        }
+    }
+}
+
+#[test]
+fn flick_digit_and_hold_accent() {
+    let mut app = ready();
+    app.pointer(1, 0, 27., 81., 2.);
+    app.pointer(1, 1, 27., 20., 2.1);
+    app.pointer(1, 2, 27., 20., 2.12);
+    app.frame(2.5);
+    assert_eq!(app.before, "1");
+    let a = center(&app, Action::Letter('a'));
+    app.pointer(1, 0, a.x, a.y, 3.);
+    app.frame(3.5);
+    assert!(app.choices.contains(&'ä'));
+    app.pointer(1, 3, a.x, a.y, 3.6);
+    assert!(app.choices.is_empty());
+}
+
+#[test]
+fn one_hand_centers_still_type_the_same_word() {
+    let mut app = ready();
+    for shape in [2, 3] {
+        app.context("", "");
+        app.settings.shape = shape;
+        app.configure();
+        app.frame(app.now);
+        type_word(&mut app, "hello");
+        assert_eq!(app.visible(), "Hello");
+    }
+}
+
+#[test]
+fn emoji_replacement_keeps_trailing_punctuation() {
+    let mut app = ready();
+    app.insert("A face! ");
+    app.query = "face".into();
+    app.replace_emoji = true;
+    app.open(Page::Emoji);
+    app.frame(2.);
+    tap(&mut app, Action::Emoji(0));
+    assert_eq!(app.before, "A 😀! ");
+}
+
+#[test]
+fn landscape_and_portrait_have_separate_layouts() {
+    let mut app = ready();
+    app.activate(Action::Option(6));
+    app.landscape(true);
+    assert_eq!(app.settings.shape(), 0);
+    app.activate(Action::Option(9));
+    let mut app = App::new(&app.save());
+    assert_eq!(app.settings.shape(), 1);
+    assert_eq!(app.height(), 1.);
+    app.landscape(true);
+    assert_eq!(app.settings.shape(), 0);
+    assert_eq!(app.height(), SCALES[2]);
+}

@@ -1,0 +1,820 @@
+use super::*;
+use noortype_engine::keys::KeyShape;
+use nori::{
+    adaptive::{Item, row, stack},
+    input::{Role, Target},
+};
+use nori_theme::{ButtonInput, ButtonState, ButtonStyle, Radius, ResolvedTheme, Style, Theme};
+use panko::Color;
+use unicode_segmentation::UnicodeSegmentation;
+
+#[derive(Serialize)]
+pub enum Draw {
+    Box(f32, f32, f32, f32, f32, u32),
+    Text(f32, f32, f32, f32, String, u32),
+    Line(f32, f32, f32, f32, f32, u32),
+}
+
+fn rgb(c: u32) -> Color {
+    Color::from_rgb8((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
+    Rect::from_xywh(x, y, w, h)
+}
+const ACCENTS: [u32; 5] = [0x57dfc2, 0x79baff, 0xc3a1ff, 0xff8ea8, 0xffbd6a];
+struct View {
+    theme: ResolvedTheme,
+    accent: Color,
+    bg: Color,
+    key: Color,
+    side: Color,
+    fg: Color,
+    muted: Color,
+    draw: Vec<Draw>,
+    animating: bool,
+    count: usize,
+}
+
+impl View {
+    fn new(s: &Settings) -> Self {
+        // Resolving all Material roles on every touch is costly on mobile.
+        static THEMES: std::sync::LazyLock<[ResolvedTheme; 2]> = std::sync::LazyLock::new(|| {
+            [true, false].map(|dark| ResolvedTheme::new(Style::MaterialExpressive, dark))
+        });
+        let theme = THEMES[usize::from(s.light)];
+        let palette = theme.palette();
+        let bg = rgb(if s.rainbow {
+            0
+        } else if s.light {
+            0xdfe8eb
+        } else {
+            0x111822
+        });
+        let fg = if s.light {
+            rgb(0x122839)
+        } else {
+            rgb(0xf0f6ff)
+        };
+        let accent = rgb(ACCENTS[s.accent]);
+        Self {
+            theme,
+            bg,
+            fg,
+            accent: if s.light {
+                accent.lerp(rgb(0x001525), 0.46)
+            } else {
+                accent
+            },
+            key: if s.rainbow {
+                rgb(0x0a0a0b)
+            } else if s.light {
+                rgb(0xffffff)
+            } else {
+                rgb(0x293443)
+            },
+            side: bg.lerp(palette.foreground, 0.085),
+            muted: fg.lerp(bg, 0.32),
+            draw: vec![],
+            animating: false,
+            count: 0,
+        }
+    }
+
+    fn fill(&mut self, r: Rect, radius: f32, color: Color) {
+        self.draw.push(Draw::Box(
+            r.min.x,
+            r.min.y,
+            r.width(),
+            r.height(),
+            radius,
+            color.to_rgba_u32(),
+        ));
+    }
+    fn text(&mut self, r: Rect, label: &str, size: f32, color: Color) {
+        let p = r.center();
+        let fit = r.width() / (label.graphemes(true).count().max(1) as f32 * 0.57);
+        self.draw.push(Draw::Text(
+            p.x,
+            p.y,
+            size.min(fit.max(11.)),
+            r.width(),
+            label.to_owned(),
+            color.to_rgba_u32(),
+        ));
+    }
+    fn line(&mut self, a: Vec2, b: Vec2, width: f32, color: Color) {
+        self.draw
+            .push(Draw::Line(a.x, a.y, b.x, b.y, width, color.to_rgba_u32()));
+    }
+
+    fn target(&mut self, app: &mut App, key: Action, r: Rect, label: &str) {
+        app.targets.push(Target {
+            bounds: r,
+            hover_bounds: r,
+            role: Role::Button,
+            label: label.into(),
+            action: key,
+            tooltip: None,
+            menu: None,
+            progress: None,
+            reveal_y: 0.,
+            group: None,
+            tab_stop: true,
+            toggle: false,
+            selected: false,
+            disabled: false,
+            on_middle: None,
+            on_activate: None,
+            dropdown: None,
+            slider: None,
+            value: None,
+        });
+    }
+
+    fn button(
+        &mut self,
+        app: &mut App,
+        key: Action,
+        r: Rect,
+        label: &str,
+        size: f32,
+        selected: bool,
+    ) {
+        use Action::*;
+        self.target(app, key, r, label);
+        let s = &app.settings;
+        let pressed = app.fingers.values().any(|f| {
+            if matches!(key, Letter(_)) {
+                r.contains(f.point)
+            } else {
+                f.key == key
+            }
+        });
+        let state = ButtonState {
+            pressed,
+            selected,
+            ..Default::default()
+        };
+        let visual = self.theme.button_visual(ButtonInput {
+            style: if selected {
+                ButtonStyle::PRIMARY
+            } else {
+                ButtonStyle::SURFACE
+            },
+            state,
+            radius: Radius::Fixed([1., 8., 15., 26.][s.radius]),
+        });
+        if app.buttons.len() <= self.count {
+            app.buttons.push(Button::default());
+        }
+        let gap = [0.5, 1.6, 2.8, 4.][s.gap];
+        let button = &mut app.buttons[self.count];
+        self.count += 1;
+        let face = button.draw(r.expand(-gap), &visual, state);
+        self.animating |= face.animating;
+        let mut bounds = face.bounds;
+        let mut fill = if selected {
+            self.accent
+        } else if matches!(key, Letter(_) | Type(_) | Emoji(_)) {
+            self.key
+        } else {
+            self.side
+        };
+        if pressed {
+            fill = fill.lerp(self.accent, 0.55);
+        }
+        if s.motion && matches!(key, Letter(_)) {
+            for f in app.fingers.values() {
+                let d = f.point - r.center();
+                let amount = (1. - d.length() / 99.).max(0.);
+                bounds = bounds.translated(d * (0.12 * amount));
+                fill = fill.lerp(self.accent, amount * 0.22);
+            }
+        }
+        if app.peck && app.page == Page::Letters {
+            self.fill(bounds, face.radius, self.fg);
+            bounds = bounds.expand(-1.);
+        }
+        self.fill(bounds, face.radius, fill);
+        self.text(
+            bounds,
+            label,
+            size,
+            if selected {
+                self.bg
+            } else if matches!(key, Letter(_) | Type(_) | Emoji(_)) {
+                self.fg
+            } else {
+                self.muted
+            },
+        );
+    }
+
+    fn grid(
+        &mut self,
+        app: &mut App,
+        area: Rect,
+        cols: usize,
+        rows: usize,
+        items: Vec<(Action, String, bool)>,
+    ) {
+        let slots = stack(
+            area,
+            0.,
+            &vec![Item::stretch(Vec2::new(area.width(), 0.)); rows],
+        );
+        let w = area.width() / cols as f32;
+        for (i, (key, label, on)) in items.into_iter().enumerate().take(rows * cols) {
+            let y = slots[i / cols];
+            self.button(
+                app,
+                key,
+                rect(area.left() + (i % cols) as f32 * w, y.top(), w, y.height()),
+                &label,
+                if matches!(key, Action::Emoji(_)) {
+                    29.
+                } else {
+                    18.
+                },
+                on,
+            );
+        }
+    }
+
+    fn bar(&mut self, app: &mut App, area: Rect) {
+        let open = !app.current.is_empty();
+        let count = if app.settings.compact { 1 } else { 3 };
+        if app.search {
+            self.button(
+                app,
+                Action::Enter,
+                area,
+                &format!("Find emoji    {}    ↵", app.query),
+                19.,
+                false,
+            );
+            return;
+        }
+        let words: Vec<Vec<String>> = if app.settings.flow {
+            std::iter::once(&app.current)
+                .filter(|_| open)
+                .chain(app.history.iter().map(|w| &w.options))
+                .take(count)
+                .cloned()
+                .collect()
+        } else {
+            let options = if open {
+                Some(&app.current)
+            } else {
+                app.history.first().map(|w| &w.options)
+            };
+            options
+                .into_iter()
+                .flatten()
+                .take(count)
+                .map(|w| vec![w.clone()])
+                .collect()
+        };
+        if words.is_empty() {
+            if app.settings.compact {
+                self.button(app, Action::Space, area, "space", 17., false);
+            }
+            return;
+        }
+        let w = area.width() / words.len() as f32;
+        for (i, word) in words.iter().enumerate() {
+            let x = area.left()
+                + if app.settings.flow {
+                    area.width() - w * (i + 1) as f32
+                } else {
+                    w * i as f32
+                };
+            let r = rect(x, area.top(), w, area.height());
+            let key = if app.settings.flow || app.settings.compact {
+                Action::Bar(i)
+            } else {
+                Action::Slot(i)
+            };
+            self.target(app, key, r, &word[0]);
+            self.text(r, &word[0], 20., if i == 0 { self.accent } else { self.fg });
+            for (j, d) in [(1, -1.), (2, 1.)] {
+                if let Some(other) = word.get(j) {
+                    self.text(
+                        r.translated(Vec2::new(0., d * r.height() * 0.34)),
+                        other,
+                        12.,
+                        self.muted,
+                    );
+                }
+            }
+        }
+    }
+
+    fn keys(&mut self, app: &mut App) {
+        use Action::*;
+        let compact = app.settings.compact && app.page == Page::Letters && !app.search;
+        if !compact {
+            let [menu, bar, mode] = row(
+                rect(0., 0., WIDTH, 54.),
+                0.,
+                [
+                    Item::square(54.),
+                    Item::stretch(Vec2::new(0., 54.)),
+                    Item::fixed(Vec2::new(72., 54.)),
+                ],
+            );
+            if !app.secure {
+                self.button(
+                    app,
+                    Open(Page::Menu),
+                    menu,
+                    if app.normal.is_some() { "●" } else { "☰" },
+                    23.,
+                    app.normal.is_some(),
+                );
+                self.bar(app, bar);
+                self.button(
+                    app,
+                    Peck,
+                    mode,
+                    if app.peck { "Peck" } else { "Slide" },
+                    16.,
+                    app.peck,
+                );
+            }
+        }
+        let upper = app.shift() != noortype_engine::text::Shift::None;
+        let keys = if app.page == Page::Letters {
+            app.bounds.clone()
+        } else {
+            layout(&app.settings, app.page)
+        };
+        for (key, r) in keys {
+            let r = app.projected(r);
+            let key = if app.secure && key == Open(Page::Emoji) {
+                Type('@')
+            } else {
+                key
+            };
+            let label = match key {
+                Letter(c) => if upper { c.to_ascii_uppercase() } else { c }.to_string(),
+                Type(c) => c.to_string(),
+                Shift => if app.shift() == noortype_engine::text::Shift::Lock {
+                    "⇪"
+                } else {
+                    "⇧"
+                }
+                .into(),
+                Space if compact => {
+                    self.bar(app, r);
+                    continue;
+                }
+                Space if app.settings.speed => format!("{} wpm", app.times.len()),
+                Space => if app.normal.is_some() {
+                    "Private"
+                } else {
+                    "space"
+                }
+                .into(),
+                Erase => "⌫".into(),
+                Enter => "↵".into(),
+                Peck => if app.peck { "Peck" } else { "Slide" }.into(),
+                Open(Page::Letters) => "ABC".into(),
+                Open(Page::More) => "#+=".into(),
+                Open(Page::Emoji) => "☺".into(),
+                Open(Page::Numbers) => "789".into(),
+                _ => "123".into(),
+            };
+            let size = if matches!(
+                key,
+                Letter(_) | Type(_) | Shift | Erase | Enter | Open(Page::Emoji)
+            ) {
+                26.
+            } else {
+                16.
+            };
+            self.button(
+                app,
+                key,
+                r,
+                &label,
+                size,
+                key == Enter || (key == Shift && upper) || (key == Peck && app.peck),
+            );
+            if let Letter(c) = key
+                && !app.settings.digits
+                && let Some(index) = "qwertyuiop".find(c)
+            {
+                self.text(
+                    rect(r.right() - 18., r.top() + 4., 13., 13.),
+                    &((index + 1) % 10).to_string(),
+                    10.,
+                    self.muted,
+                );
+            }
+        }
+        if app.settings.motion {
+            if let Some(word) = app.current.first() {
+                let mut prev = None;
+                for c in word.to_lowercase().chars() {
+                    if let Some((_, r)) = app.bounds.iter().find(|(k, _)| *k == Letter(c)) {
+                        let r = app.projected(*r);
+                        if let Some(p) = prev {
+                            self.line(p, r.center(), 4., self.accent.alpha_multiply(0.36));
+                        }
+                        prev = Some(r.center());
+                    }
+                }
+            }
+            let mut last = BTreeMap::new();
+            for m in &app.trail {
+                let t = ((app.now - m.time) / 0.32) as f32;
+                let color = if app.settings.rainbow {
+                    rgb(ACCENTS[(m.time * 18.) as usize % 5])
+                } else {
+                    self.accent
+                };
+                if let Some(p) = last.insert(m.id, m.point) {
+                    self.line(p, m.point, 8. * (1. - t), color.alpha_multiply(1. - t));
+                }
+                if m.end {
+                    last.remove(&m.id);
+                    let radius = 10. + t * 32.;
+                    for i in 0..24 {
+                        let at = |i: i32| {
+                            let a = i as f32 * std::f32::consts::TAU / 24.;
+                            m.point + Vec2::new(a.cos(), a.sin()) * radius
+                        };
+                        self.line(at(i), at(i + 1), 2., color.alpha_multiply(1. - t));
+                    }
+                }
+            }
+        }
+        for (i, (a, b)) in app.kb.choice_bounds().enumerate() {
+            if let Some(c) = app.choices.get(i) {
+                let r = app.projected(rect(a.x, a.y, b.x - a.x, b.y - a.y));
+                let chosen = Some(i) == app.choice;
+                self.fill(r, 6., if chosen { self.accent } else { self.side });
+                self.text(
+                    r,
+                    &c.to_string(),
+                    24.,
+                    if chosen { self.bg } else { self.fg },
+                );
+            }
+        }
+    }
+}
+
+fn layout(s: &Settings, page: Page) -> Vec<(Action, Rect)> {
+    use Action::*;
+    let mut keys = vec![];
+    let letters = page == Page::Letters;
+    let rows = 4 + usize::from(s.digits && letters);
+    let top = if letters && s.compact { 0. } else { 54. };
+    let h = (HEIGHT - top) / rows as f32;
+    let gap = if s.shape() == 1 && page != Page::Numbers {
+        98.
+    } else {
+        0.
+    };
+    let one = s.shape() >= 2 && page != Page::Numbers;
+    let unit = if one { 41. } else { (WIDTH - gap) / 10. };
+    let origin = if s.shape() == 3 && one {
+        WIDTH - unit * 10.
+    } else {
+        0.
+    };
+    let mut add = |key, x: f32, y: i32, w: f32| {
+        let start = origin + x * unit;
+        let right = x + w * 0.5 > if letters && y == 2 { 6.5 } else { 5.3 };
+        let across = x < 5. && x + w > 5. && w > 1.5;
+        let shift = if right && !across { gap } else { 0. };
+        keys.push((
+            key,
+            rect(
+                start + shift,
+                top + (y + rows as i32 - 4) as f32 * h,
+                unit * w + if across { gap } else { 0. },
+                h,
+            ),
+        ));
+    };
+    if page == Page::Numbers {
+        for (i, c) in "789/456-123+0.=".chars().enumerate() {
+            add(Type(c), (i % 4) as f32 * 2.5, (i / 4) as i32, 2.5);
+        }
+        add(Erase, 7.5, 3, 2.5);
+        keys[12].0 = Open(Page::Letters);
+        keys[14].0 = Type('0');
+        keys[3].0 = Enter;
+        return keys;
+    }
+    if letters {
+        if s.digits {
+            for (i, c) in "1234567890".chars().enumerate() {
+                add(Type(c), i as f32, -1, 1.);
+            }
+        }
+        for (i, c) in "qwertyuiop".chars().enumerate() {
+            add(Letter(c), i as f32, 0, 1.);
+        }
+        let extra = 21. / 54.;
+        for (i, c) in "asdfghjkl'".chars().enumerate() {
+            add(
+                Letter(c),
+                i as f32 + extra,
+                1,
+                if i == 9 { 1. - extra } else { 1. },
+            );
+        }
+        add(Shift, 0., 2, 1.5);
+        for (i, c) in "zxcvbnm".chars().enumerate() {
+            add(Letter(c), 1.5 + i as f32, 2, 1.);
+        }
+        add(Open(Page::Symbols), 0., 3, 1.5);
+        add(if s.compact { Peck } else { Open(Page::Emoji) }, 1.5, 3, 1.);
+        if !s.compact {
+            add(Type(','), 2.5, 3, 1.);
+        }
+        add(
+            Space,
+            if s.compact { 2.5 } else { 3.5 },
+            3,
+            if s.compact { 5. } else { 4. },
+        );
+        add(Type('.'), 7.5, 3, 1.);
+    } else {
+        let lines = if page == Page::Symbols {
+            ["1234567890", "-/:;()$&@\""]
+        } else {
+            ["[]{}#%^*+=", "_\\|~<>£€¥•"]
+        };
+        for (y, line) in lines.iter().enumerate() {
+            for (i, c) in line.chars().enumerate() {
+                add(Type(c), i as f32, y as i32, 1.);
+            }
+        }
+        add(
+            Open(if page == Page::Symbols {
+                Page::More
+            } else {
+                Page::Symbols
+            }),
+            0.,
+            2,
+            1.5,
+        );
+        for (i, c) in ".,?!'".chars().enumerate() {
+            add(Type(c), 1.5 + i as f32 * 1.4, 2, 1.4);
+        }
+        add(Open(Page::Letters), 0., 3, 1.5);
+        add(Open(Page::Numbers), 1.5, 3, 1.);
+        add(Space, 2.5, 3, 6.);
+    }
+    add(Erase, 8.5, 2, 1.5);
+    add(Enter, 8.5, 3, 1.5);
+    if gap > 0. && letters {
+        let b = keys.iter().find(|(k, _)| *k == Letter('b')).unwrap().1;
+        keys.push((Letter('b'), b.translated(Vec2::new(gap, 0.))));
+    }
+    keys
+}
+
+impl App {
+    pub(crate) fn geometry(&mut self) {
+        self.bounds = layout(&self.settings, Page::Letters);
+        let shapes: Vec<_> = self
+            .bounds
+            .iter()
+            .map(|&(key, r)| KeyShape {
+                letter: match key {
+                    Action::Letter(c) => c,
+                    Action::Space => ' ',
+                    _ => '\0',
+                },
+                left: r.left(),
+                right: r.right(),
+                top: r.top(),
+                bottom: r.bottom(),
+            })
+            .collect();
+        self.kb.set_layout(&shapes, WIDTH);
+    }
+
+    pub(crate) fn paint(&mut self) -> (Vec<Draw>, bool) {
+        let mut v = View::new(&self.settings);
+        self.targets.begin();
+        v.fill(rect(0., 0., WIDTH, HEIGHT), 0., v.bg);
+        match self.page {
+            Page::Letters | Page::Symbols | Page::More | Page::Numbers => v.keys(self),
+            _ => v.panel(self),
+        }
+        self.targets.finish();
+        (v.draw, v.animating)
+    }
+}
+
+impl View {
+    fn panel(&mut self, app: &mut App) {
+        use Action::*;
+        let area = rect(2., 54., 536., 214.);
+        let mut items = vec![];
+        let mut cols = 3;
+        let mut rows = 3;
+        let s = &app.settings;
+        let mut add = |key, label: &str| items.push((key, label.to_string(), false));
+        let title = match app.page {
+            Page::Menu => {
+                for (page, label) in [
+                    (Page::Settings, "Settings"),
+                    (Page::Theme, "Themes"),
+                    (Page::Emoji, "Emoji"),
+                    (Page::Edit, "Edit text"),
+                    (Page::Words, "My words"),
+                    (Page::Numbers, "Numbers"),
+                ] {
+                    add(Open(page), label);
+                }
+                add(Peck, if app.peck { "Slide mode" } else { "Peck mode" });
+                add(
+                    Private,
+                    if app.normal.is_some() {
+                        "End private"
+                    } else {
+                        "Private mode"
+                    },
+                );
+                add(Open(Page::Symbols), "Symbols");
+                "NoorType™".into()
+            }
+            Page::Settings => {
+                rows = 4;
+                for (i, (name, on)) in [
+                    ("Auto capitals", s.caps),
+                    ("Auto space", s.space),
+                    ("Pause", false),
+                    ("Number row", s.digits),
+                    ("Compact", s.compact),
+                    ("Flicks", s.flicks),
+                    ("Shape", false),
+                    ("Motion", s.motion),
+                    ("Speed", s.speed),
+                    ("Height", false),
+                    ("Flow bar", s.flow),
+                    #[cfg(any(target_os = "android", target_arch = "wasm32"))]
+                    ("Haptics", s.haptics),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let label = match i {
+                        2 => format!("Pause  {} ms", PAUSES[s.pause]),
+                        6 => ["Full", "Split", "Left hand", "Right hand"][s.shape()].into(),
+                        9 => format!("Height  {:.0}%", app.height() * 100.),
+                        _ => format!("{name}  {}", if on { "on" } else { "off" }),
+                    };
+                    items.push((Option(i), label, on));
+                }
+                items.push((Open(Page::Theme), "Themes".into(), false));
+                "Settings".into()
+            }
+            Page::Theme => {
+                cols = 5;
+                rows = 2;
+                for (i, label) in [
+                    "Light", "Dark", "Rainbow", "Corners", "Gap", "Mint", "Blue", "Lilac", "Rose",
+                    "Gold",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    items.push((
+                        Shade(i),
+                        match i {
+                            3 => format!("Corners {}", s.radius + 1),
+                            4 => format!("Gap {}", s.gap + 1),
+                            _ => label.to_string(),
+                        },
+                        i == s.accent + 5 || i == if s.rainbow { 2 } else { usize::from(!s.light) },
+                    ));
+                }
+                "Themes".into()
+            }
+            Page::Edit => {
+                cols = 4;
+                rows = 2;
+                for (i, label) in ["←", "↑", "↓", "→", "Copy all", "Paste", "Home", "End"]
+                    .iter()
+                    .enumerate()
+                {
+                    add(Edit(i), label);
+                }
+                "Edit text".into()
+            }
+            Page::Word => {
+                for (i, label) in [
+                    "lowercase",
+                    "Capitalize",
+                    "UPPERCASE",
+                    "Learn",
+                    "More often",
+                    "Less often",
+                    "Favorite",
+                    "Never",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    if i >= 3 || app.selected != usize::MAX {
+                        add(Rate(i), label);
+                    }
+                }
+                app.alternatives.first().cloned().unwrap_or_default()
+            }
+            Page::Words => {
+                for (i, w) in app.words.iter().enumerate() {
+                    add(Word(i), w);
+                }
+                if items.is_empty() {
+                    "No learned words yet"
+                } else {
+                    "My words"
+                }
+                .into()
+            }
+            Page::Choices => {
+                rows = 4;
+                for (i, w) in app.alternatives.iter().enumerate() {
+                    add(Pick(i), w);
+                }
+                "Alternatives".into()
+            }
+            Page::Emoji => {
+                cols = 9;
+                rows = 4;
+                add(Find, "Find");
+                add(Recent, "Past");
+                add(Open(Page::Emoji), "All");
+                if app.query == "*" {
+                    for w in &s.recent {
+                        if let Some(i) = app.emoji.iter().position(|&e| e == w) {
+                            add(Emoji(i), w);
+                        }
+                    }
+                } else {
+                    let query = app.query.to_lowercase();
+                    for (i, line) in EMOJI.lines().enumerate() {
+                        if line.contains(&query) {
+                            add(Emoji(i), app.emoji[i]);
+                        }
+                    }
+                }
+                match app.query.as_str() {
+                    "" => "Emoji".into(),
+                    "*" => "Recent".into(),
+                    q => q.into(),
+                }
+            }
+            _ => return,
+        };
+        let back = match app.page {
+            Page::Menu | Page::Emoji | Page::Word | Page::Choices => Page::Letters,
+            _ => Page::Menu,
+        };
+        self.button(app, Open(back), rect(2., 2., 70., 49.), "‹", 28., false);
+        let size = rows * cols;
+        let pages = items.len().div_ceil(size).max(1);
+        app.offset = app.offset.min(pages - 1);
+        let mut title = title;
+        if pages > 1 {
+            title = format!("{title}   {} / {pages}", app.offset + 1);
+            if app.offset > 0 {
+                self.button(app, Prev, rect(369., 2., 50., 49.), "‹", 26., false);
+            }
+            if app.offset + 1 < pages {
+                self.button(app, Next, rect(420., 2., 50., 49.), "›", 26., false);
+            }
+        }
+        self.text(rect(79., 0., 285., 54.), &title, 21., self.fg);
+        self.button(
+            app,
+            Open(Page::Letters),
+            rect(471., 2., 67., 49.),
+            "ABC",
+            17.,
+            true,
+        );
+        self.grid(
+            app,
+            area,
+            cols,
+            rows,
+            items
+                .into_iter()
+                .skip(app.offset * size)
+                .take(size)
+                .collect(),
+        );
+    }
+}
