@@ -46,6 +46,7 @@ class Panel(Gtk.Window):
         self.before = self.after = ""
         self.timer = None
         self.contacts = {}
+        self.scale = 1.0
 
     def send(self, command):
         self.process.stdin.write(json.dumps(command) + "\n")
@@ -104,6 +105,9 @@ class Panel(Gtk.Window):
             self.hide()
             return False
         frame = json.loads(line)
+        if self.scale != frame["height"]:
+            self.scale = frame["height"]
+            self.engine.position_panel()
         self.commands = frame["draw"]
         self.queue_draw()
         left, right = frame["before"], frame["after"]
@@ -203,15 +207,19 @@ class Engine(IBus.Engine):
     def show_panel(self):
         if self.sensitive:
             return
-        monitor = self.panel.get_display().get_monitor(0).get_workarea()
-        w = min(720, monitor.width)
-        self.panel.resize(w, w // 2)
-        self.panel.move(
-            monitor.x + (monitor.width - w) // 2, monitor.y + monitor.height - w // 2
-        )
+        self.position_panel()
         self.panel.show_all()
         if not self.panel.timer:
             self.panel.tick()
+
+    def position_panel(self):
+        monitor = self.panel.get_display().get_monitor(0).get_workarea()
+        w = min(720, monitor.width)
+        h = min(int(w * self.panel.scale / 2), int(monitor.height * 0.76))
+        self.panel.resize(w, h)
+        self.panel.move(
+            monitor.x + (monitor.width - w) // 2, monitor.y + monitor.height - h
+        )
 
     def do_focus_in(self):
         self.focused = True

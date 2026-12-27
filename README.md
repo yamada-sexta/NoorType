@@ -47,6 +47,10 @@ Open [localhost:8000](http://localhost:8000). Serve the contents of `ui/build/we
 
 Build the fork as described below. Select **Try the Nori keyboard** in NoorType™ to test it without changing your Android keyboard. To use it in other apps, enable and choose **NoorType™ Nori** in the Android input method settings. The original **NoorType™** input method is still available. The two keyboards keep separate settings and learning files. Open Nori's menu to change its settings. The desktop app, Android and web remember the shape and height separately for portrait and landscape.
 
+### Resize the keyboard
+
+In **Menu → Settings**, use the next-page arrow and choose **Resize**. Pick Full, Split, Left or Right. Drag Height and Lift vertically and the other handles horizontally. **Reset** restores the current orientation. **Done** returns to typing.
+
 ### Edit and share themes
 
 Open **Menu → Themes** to pick a preset, follow the system appearance or create a named copy. Tap a saved theme to edit it. The arrow in the header pages through the 29 properties. Drag a channel to change a color, opacity or size. **Reset** undoes the current adjustment. **All colors** changes hue, saturation and brightness together. **ABC** returns to the keyboard to try it.

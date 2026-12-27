@@ -313,6 +313,9 @@ impl App {
             }
             Option(i) => {
                 let s = &mut self.settings;
+                if i == 9 {
+                    s.dimensions[s.landscape as usize].scale = None;
+                }
                 match i {
                     0 => s.caps = !s.caps,
                     1 => s.space = !s.space,
@@ -332,6 +335,7 @@ impl App {
                 self.configure();
                 self.dirty = true;
             }
+            Drag(handle) => self.resize(handle, self.settings.size(), Vec2::ZERO, Vec2::ZERO),
             Style(action) => self.style(action),
             Shade(i) => {
                 if let Some(index) = self.settings.selected()

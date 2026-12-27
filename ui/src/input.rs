@@ -47,6 +47,7 @@ impl App {
                 id,
                 Finger {
                     dispatch,
+                    dimensions: self.settings.size(),
                     key,
                     start: p,
                     point: p,
@@ -88,6 +89,11 @@ impl App {
             });
         }
         match f.key {
+            Action::Drag(h) if !matches!(h, Handle::Reset | Handle::Shape(_)) => {
+                if !down {
+                    self.resize(h, f.dimensions, f.start, p);
+                }
+            }
             Action::Style(StyleAction::Channel(index)) => self.channel(index, p.x),
             Action::Letter(c) if !self.secure && !self.search => {
                 let pos = self.straight(p);

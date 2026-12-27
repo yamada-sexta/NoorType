@@ -24,6 +24,8 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
 }
 #[path = "view_theme.rs"]
 mod editor;
+#[path = "view_resize.rs"]
+mod placement;
 
 pub(crate) const ACCENTS: [u32; 5] = [0x57dfc2, 0x79baff, 0xc3a1ff, 0xff8ea8, 0xffbd6a];
 struct View {
@@ -291,7 +293,9 @@ impl View {
                 bottom = bottom.lerp(lit, amount * 0.22);
             }
         }
-        let bare = skin.is_some_and(|s| s[Part::Bare] != 0) && r.bottom() >= HEIGHT && !pressed;
+        let bare = skin.is_some_and(|s| s[Part::Bare] != 0)
+            && r.bottom() >= app.settings.bottom() - 0.01
+            && !pressed;
         let edge = skin.map_or(
             if app.peck {
                 self.fg
@@ -441,13 +445,14 @@ impl View {
         use Action::*;
         let compact = app.settings.compact && app.page == Page::Letters && !app.search;
         if !compact {
+            let bar_h = app.settings.bar_height();
             let [menu, bar, mode] = row(
-                rect(0., 0., WIDTH, 54.),
+                rect(0., 0., WIDTH, bar_h),
                 0.,
                 [
-                    Item::square(54.),
-                    Item::stretch(Vec2::new(0., 54.)),
-                    Item::fixed(Vec2::new(72., 54.)),
+                    Item::fixed(Vec2::new(54., bar_h)),
+                    Item::stretch(Vec2::new(0., bar_h)),
+                    Item::fixed(Vec2::new(72., bar_h)),
                 ],
             );
             if !app.secure {
@@ -512,7 +517,7 @@ impl View {
                 Open(Page::Numbers) => "789".into(),
                 _ => "123".into(),
             };
-            let size = if matches!(
+            let size: f32 = if matches!(
                 key,
                 Letter(_) | Type(_) | Shift | Erase | Enter | Open(Page::Emoji)
             ) {
@@ -525,7 +530,7 @@ impl View {
                 key,
                 r,
                 &label,
-                size,
+                size.min(r.height() * 0.54).min(r.width() * 0.65),
                 key == Enter || (key == Shift && upper) || (key == Peck && app.peck),
             );
             if let Letter(c) = key
@@ -533,9 +538,9 @@ impl View {
                 && let Some(index) = "qwertyuiop".find(c)
             {
                 self.text(
-                    rect(r.right() - 18., r.top() + 4., 13., 13.),
+                    rect(r.right() - 14., r.top() + 2., 11., 11.),
                     &((index + 1) % 10).to_string(),
-                    10.,
+                    (r.height() * 0.21).min(10.),
                     self.muted,
                 );
             }
@@ -610,15 +615,23 @@ fn layout(s: &Settings, page: Page) -> Vec<(Action, Rect)> {
     let mut keys = vec![];
     let letters = page == Page::Letters;
     let rows = 4 + usize::from(s.digits && letters);
-    let top = if letters && s.compact { 0. } else { 54. };
-    let h = (HEIGHT - top) / rows as f32;
+    let top = if letters && s.compact {
+        0.
+    } else {
+        s.bar_height()
+    };
+    let h = (s.bottom() - top) / rows as f32;
     let gap = if s.shape() == 1 && page != Page::Numbers {
-        98.
+        s.size().gap * WIDTH
     } else {
         0.
     };
     let one = s.shape() >= 2 && page != Page::Numbers;
-    let unit = if one { 41. } else { (WIDTH - gap) / 10. };
+    let unit = if one {
+        s.size().hand * WIDTH / 10.
+    } else {
+        (WIDTH - gap) / 10.
+    };
     let origin = if s.shape() == 3 && one {
         WIDTH - unit * 10.
     } else {
@@ -752,6 +765,7 @@ impl App {
                 v.background(rect(0., 0., WIDTH, HEIGHT), &skin);
                 v.keys(self);
             }
+            Page::Resize => v.resize(self),
             Page::Color | Page::Tint => v.design(self),
             _ => v.panel(self),
         }
@@ -821,6 +835,7 @@ impl View {
                     };
                     items.push((Option(i), label, on));
                 }
+                items.push((Open(Page::Resize), "Resize".into(), false));
                 items.push((Open(Page::Theme), "Themes".into(), false));
                 "Settings".into()
             }

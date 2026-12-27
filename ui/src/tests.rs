@@ -333,3 +333,34 @@ fn theme_editor_preview_reset_rename_and_export() {
     app.system_dark(true);
     assert_eq!(app.settings.skin().name, "forest");
 }
+
+#[test]
+fn drag_handles_resize_the_keyboard_without_typing() {
+    use Handle::*;
+    let mut app = ready();
+    app.open(Page::Resize);
+    app.frame(1.);
+    tap(&mut app, Action::Drag(Shape(2)));
+    let mut drag = |a: Handle, dx: f32, dy: f32| {
+        let p = center(&app, Action::Drag(a));
+        app.pointer(2, 0, p.x, p.y, app.now + 0.1);
+        app.pointer(2, 2, p.x + dx, p.y + dy, app.now + 0.1);
+        app.frame(app.now);
+    };
+    drag(Side, -61., 0.);
+    drag(Bottom, 0., -37.);
+    drag(Bend, -50., 0.);
+    drag(Top, 0., -21.);
+    drag(Bar, 22., 0.);
+    let d = app.settings.size();
+    assert!(d.hand < 0.7 && d.bend < 1. && d.lift > 0.1 && d.bar > 1.);
+    assert!(app.height() > 1.2);
+    assert_eq!(app.visible(), "");
+    tap(&mut app, Action::Open(Page::Letters));
+    type_word(&mut app, "hello");
+    assert_eq!(app.visible(), "Hello");
+    let mut app = App::new(&app.save());
+    assert_eq!(app.settings.size(), d);
+    app.landscape(true);
+    assert_eq!(app.settings.size(), Dimensions::default());
+}

@@ -7,6 +7,8 @@ mod files;
 use files::{Data, Recording};
 pub use files::{Document, MAX_IMPORT, Transfer};
 mod input;
+mod resize;
+use resize::{Dimensions, Handle};
 mod theme;
 use theme::{Library, Part, Skin, StyleAction};
 mod view;
@@ -36,6 +38,7 @@ enum Page {
     More,
     Numbers,
     Menu,
+    Resize,
     Settings,
     Theme,
     Design,
@@ -77,6 +80,7 @@ enum Action {
     Word(usize),
     Edit(usize),
     Data(Data),
+    Drag(Handle),
     Style(StyleAction),
 }
 
@@ -95,6 +99,7 @@ struct Settings {
     shape: usize,
     wide_shape: usize,
     wide_height: usize,
+    dimensions: [Dimensions; 2],
     #[serde(skip)]
     landscape: bool,
     motion: bool,
@@ -143,6 +148,7 @@ impl Default for Settings {
             shape: 0,
             wide_shape: 0,
             wide_height: 1,
+            dimensions: [Dimensions::default(); 2],
             landscape: false,
             motion: true,
             haptics: false,
@@ -164,6 +170,7 @@ const PAUSES: [u32; 4] = [90, 250, 400, 600];
 const SCALES: [f32; 4] = [0.82, 1., 1.16, 1.32];
 struct Finger {
     dispatch: Dispatcher<Action>,
+    dimensions: Dimensions,
     key: Action,
     start: Vec2,
     point: Vec2,
@@ -253,6 +260,8 @@ impl App {
         settings.themes.night = settings.themes.night.filter(|&i| i < n);
         settings.pause %= PAUSES.len();
         settings.shape %= 4;
+        settings.dimensions[0].constrain(false);
+        settings.dimensions[1].constrain(true);
         settings.wide_shape %= 4;
         settings.wide_height %= SCALES.len();
         settings.accent %= 5;
@@ -329,7 +338,8 @@ impl App {
         self.dirty
     }
     pub fn height(&self) -> f32 {
-        SCALES[self.settings.height()]
+        let size = self.settings.size();
+        size.scale.unwrap_or(SCALES[self.settings.height()]) + size.lift
     }
     pub fn landscape(&mut self, wide: bool) {
         if wide != self.settings.landscape {
