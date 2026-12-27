@@ -21,8 +21,15 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Add a native packaging script for Linux, macOS and Windows and test the extracted Linux archive
 - [x] Use the same Material Symbols for keyboard controls on every host, with shortcuts when the word bar is empty
 - [x] Add browser and IBus tests for swipe input, Unicode edits, theme files, rendering and cursor moves
-- [x] Build the Windows package and run the shared tests on the fork
-- [ ] Verify the native macOS package on the fork
+- [x] Build the native Windows and macOS packages on the fork, run the shared tests and inspect both archives
+
+### Verification
+
+[Desktop build for b7c7193](https://github.com/yamada-sexta/NoorType/actions/runs/52157316492) passed 26 shared tests on Linux x86-64, Windows x86-64 and macOS arm64. The downloaded Linux archive also ran under X11 with a separate IBus client. Windows and macOS were tested by the native build jobs. Their graphical interfaces have not been tested interactively. The macOS app is ad hoc signed.
+
+Chromium and Firefox passed the browser tests. WebKitGTK loaded the app and ran a WebAssembly typing check. On Android the debug build ran in the preview on a Xiaomi and as an input method in a separate test editor on the emulator, including light and dark landscape layouts. The phone's selected input method was left alone.
+
+Android and Linux IBus can type into other apps. The other desktop hosts use a standalone editor. The browser version is page-local, including on iOS. The following sections track the original keyboard and future feature ideas separately from the Nori port.
 
 ## Custom owner-injected tasks that I believe are more important first
 
