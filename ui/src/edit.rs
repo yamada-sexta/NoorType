@@ -112,7 +112,11 @@ impl App {
     pub(crate) fn type_char(&mut self, mut c: char) {
         if self.search {
             if c == '\n' {
-                self.open(Page::Emoji);
+                if self.naming {
+                    self.name_done();
+                } else {
+                    self.open(Page::Emoji);
+                }
             } else {
                 self.query.push(c);
             }
@@ -328,7 +332,28 @@ impl App {
                 self.configure();
                 self.dirty = true;
             }
+            Style(action) => self.style(action),
             Shade(i) => {
+                if let Some(index) = self.settings.selected()
+                    && i >= 3
+                {
+                    let s = &mut self.settings.themes.own[index];
+                    match i {
+                        3 => s[Part::Corner] = (s[Part::Corner] + 40) % 401,
+                        4 => s[Part::Gap] = (s[Part::Gap] + 10) % 81,
+                        _ => s[Part::Accent] = 0xff000000 | view::ACCENTS[i - 5],
+                    }
+                    self.dirty = true;
+                    return;
+                }
+                if i < 3 {
+                    let t = &mut self.settings.themes;
+                    t.system = false;
+                    t.day = None;
+                    if t.dark {
+                        t.night = None;
+                    }
+                }
                 let s = &mut self.settings;
                 match i {
                     0 => {

@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
@@ -25,6 +27,10 @@ final class NoriView extends View {
     static native String event(int view, int op, int id, float x, float y, double time, String left, String right);
     private static final int CREATE = 0, CLOSE = 1, FRAME = 2, CONTEXT = 3, SAVE = 4, PASTE = 5, CANCEL = 6;
     static final int SECURE = 1, PRIVATE = 2, ADDRESS = 4, NUMERIC = 8, LANDSCAPE = 16;
+    static int night(Context context) {
+        return (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES ? 32 : 0;
+    }
     private static int next;
     private final int handle = ++next;
     private final Supplier<InputConnection> editor;
@@ -59,7 +65,7 @@ final class NoriView extends View {
         cursor = position;
         if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE)
             flags |= LANDSCAPE;
-        event(handle, CREATE, flags, 0, 0, epoch + SystemClock.uptimeMillis() / 1000., prefs.getString("state", ""), "");
+        event(handle, CREATE, flags | night(getContext()), 0, 0, epoch + SystemClock.uptimeMillis() / 1000., prefs.getString("state", ""), "");
         ready = true;
         sync();
         invalidate();
@@ -173,6 +179,10 @@ final class NoriView extends View {
         setMeasuredDimension(w, resolveSize(Math.min((int)(screen * 0.72f), wanted), height));
     }
 
+    private static int argb(int color) {
+        return (color & 0xff00ff00) | ((color & 255) << 16) | ((color >> 16) & 255);
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         if (!ready) return;
         try {
@@ -198,7 +208,7 @@ final class NoriView extends View {
                 float x = (float)args.getDouble(0), y = (float)args.getDouble(1);
                 float a = (float)args.getDouble(2), b = (float)args.getDouble(3);
                 int color = (int)args.getLong(5);
-                paint.setColor((color & 0xff00ff00) | ((color & 255) << 16) | ((color >> 16) & 255));
+                paint.setColor(argb(color));
                 if (kind.equals("Text")) {
                     String label = args.getString(4);
                     paint.setTextSize(a);
@@ -207,7 +217,12 @@ final class NoriView extends View {
                     canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2, paint);
                 } else {
                     float c = (float)args.getDouble(4);
-                    if (kind.equals("Box")) canvas.drawRoundRect(x, y, x + a, y + b, c, c, paint);
+                    if (kind.equals("Gradient")) {
+                        paint.setAlpha(255);
+                        paint.setShader(new LinearGradient(x, y, x, y + b, argb(color), argb((int)args.getLong(6)), Shader.TileMode.CLAMP));
+                        canvas.drawRoundRect(x, y, x + a, y + b, c, c, paint);
+                        paint.setShader(null);
+                    } else if (kind.equals("Box")) canvas.drawRoundRect(x, y, x + a, y + b, c, c, paint);
                     else { paint.setStrokeWidth(c); canvas.drawLine(x, y, a, b, paint); }
                 }
             }

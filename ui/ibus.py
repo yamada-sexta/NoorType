@@ -140,7 +140,7 @@ class Panel(Gtk.Window):
         layout = PangoCairo.create_layout(ctx)
         font = Pango.FontDescription("Sans")
         for cmd in self.commands:
-            kind, (x, y, a, b, value, rgba) = next(iter(cmd.items()))
+            kind, (x, y, a, b, value, rgba, *rest) = next(iter(cmd.items()))
             ctx.set_source_rgba(*(c / 255 for c in rgba.to_bytes(4, "little")))
             if kind == "Text":
                 font.set_absolute_size(
@@ -151,7 +151,14 @@ class Panel(Gtk.Window):
                 w, h = layout.get_pixel_size()
                 ctx.move_to(x - w / 2, y - h / 2)
                 PangoCairo.show_layout(ctx, layout)
-            elif kind == "Box":
+            elif kind in ("Box", "Gradient"):
+                if kind == "Gradient":
+                    gradient = cairo.LinearGradient(x, y, x, y + b)
+                    for i, color in enumerate([rgba, rest[0]]):
+                        gradient.add_color_stop_rgba(
+                            i, *(c / 255 for c in color.to_bytes(4, "little"))
+                        )
+                    ctx.set_source(gradient)
                 r = min(value, a / 2, b / 2)
                 ctx.new_sub_path()
                 for i, (cx, cy) in enumerate(

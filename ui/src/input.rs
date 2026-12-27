@@ -88,6 +88,7 @@ impl App {
             });
         }
         match f.key {
+            Action::Style(StyleAction::Channel(index)) => self.channel(index, p.x),
             Action::Letter(c) if !self.secure && !self.search => {
                 let pos = self.straight(p);
                 if down {

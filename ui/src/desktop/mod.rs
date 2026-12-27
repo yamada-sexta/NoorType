@@ -94,6 +94,8 @@ impl Host {
 
     fn draw(&mut self) {
         let size = self.window.as_ref().unwrap().inner_size();
+        self.app
+            .system_dark(self.window.as_ref().unwrap().theme() == Some(winit::window::Theme::Dark));
         self.app.landscape(size.width > size.height);
         let frame = self.app.frame(now());
         if let Some(file) = &frame.file {

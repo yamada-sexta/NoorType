@@ -7,6 +7,8 @@ let saved = "";
 try { saved = localStorage.getItem(key) || ""; } catch {}
 await init();
 const app = new KeyboardView(saved);
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+systemTheme.addEventListener("change", schedule);
 let haptics = false, pending = false, lastText = "", lastCaret = 0, privateMode = false;
 const time = () => (performance.timeOrigin + performance.now()) / 1000;
 const persist = () => {
@@ -39,7 +41,7 @@ function transfer(file) {
         const text = app.export_file(file.kind);
         if (text == null) return;
         const a = document.createElement("a");
-        a.download = file.kind === "swipes" ? "misread-swipes.txt" : "noortype-words.txt";
+        a.download = {swipes:"misread-swipes.txt", theme:"noortype-theme.txt", words:"noortype-words.txt"}[file.kind];
         a.href = URL.createObjectURL(new Blob([text], {type:"text/plain;charset=utf-8"}));
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -61,6 +63,7 @@ function transfer(file) {
 }
 function render() {
     pending = false;
+    app.system_dark(systemTheme.matches);
     app.landscape(innerWidth > innerHeight);
     const f = JSON.parse(app.frame(time()));
     if (f.file) transfer(f.file);
@@ -95,9 +98,10 @@ function render() {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineCap = "round";
+    const cssColor = rgba => 'rgba(' + [rgba&255,rgba>>8&255,rgba>>16&255,(rgba>>>24)/255].join(",") + ')';
     for (const command of f.draw) {
-        const [kind, [x,y,a,b,c,rgba]] = Object.entries(command)[0];
-        const color = 'rgba(' + [rgba&255,rgba>>8&255,rgba>>16&255,(rgba>>>24)/255].join(",") + ')';
+        const [kind, [x,y,a,b,c,rgba,last]] = Object.entries(command)[0];
+        const color = cssColor(rgba);
         ctx.fillStyle = color;
         ctx.beginPath();
         if (kind === "Text") {
@@ -105,7 +109,13 @@ function render() {
             ctx.setTransform(sy, 0, 0, sy, x*sx, y*sy);
             ctx.fillText(c, 0, 0, b*sx/sy);
             ctx.setTransform(sx, 0, 0, sy, 0, 0);
-        } else if (kind === "Box") {
+        } else if (kind === "Box" || kind === "Gradient") {
+            if (kind === "Gradient") {
+                const gradient = ctx.createLinearGradient(x,y,x,y+b);
+                gradient.addColorStop(0,color);
+                gradient.addColorStop(1,cssColor(last));
+                ctx.fillStyle = gradient;
+            }
             ctx.roundRect(x,y,a,b,c);
             ctx.fill();
         } else {

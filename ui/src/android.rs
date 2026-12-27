@@ -33,9 +33,11 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
         VIEWS.with_borrow_mut(|views| {
             if op == 7 || op == 8 {
                 let mut app = App::new(&read(&left)?);
-                let kind = match id {
+                app.system_dark(id & 32 != 0);
+                let kind = match id & 31 {
                     0 => Document::Words,
                     1 => Document::Swipes,
+                    2 => Document::Theme,
                     _ => return Ok(None),
                 };
                 if op == 7 {
@@ -46,6 +48,7 @@ pub extern "system" fn Java_com_nqind_noortype_NoriView_event(
             if op == 0 {
                 let mut app = App::new(&read(&left)?);
                 app.landscape(id & 16 != 0);
+                app.system_dark(id & 32 != 0);
                 app.secure = id & 1 != 0;
                 if app.secure || id & 2 != 0 {
                     app.private();

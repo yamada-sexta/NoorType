@@ -14,11 +14,11 @@ import java.nio.charset.StandardCharsets;
 
 /** The IME may close while a picker is open. Work from the saved state, never an editor connection. */
 public final class NoriFiles extends Activity {
-    private static final String[] NAMES = {"noortype-words.txt", "misread-swipes.txt"};
+    private static final String[] NAMES = {"noortype-words.txt", "misread-swipes.txt", "noortype-theme.txt"};
 
     static void pick(Context context, String kind, boolean export) {
         Intent intent = new Intent(context, NoriFiles.class)
-                .putExtra("kind", kind.equals("swipes") ? 1 : 0).putExtra("export", export);
+                .putExtra("kind", kind.equals("swipes") ? 1 : kind.equals("theme") ? 2 : 0).putExtra("export", export);
         if (!(context instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(intent);
     }
@@ -43,7 +43,7 @@ public final class NoriFiles extends Activity {
             boolean done = false;
             try {
                 if (export) {
-                    String text = NoriView.event(0, 7, kind, 0, 0, 0, prefs.getString("state", ""), "");
+                    String text = NoriView.event(0, 7, kind | NoriView.night(this), 0, 0, 0, prefs.getString("state", ""), "");
                     if (text == null) throw new IOException();
                     try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
                         if (out == null) throw new IOException();
@@ -60,7 +60,7 @@ public final class NoriFiles extends Activity {
                         }
                     }
                     String saved = prefs.getString("state", "");
-                    String next = NoriView.event(0, 8, kind, 0, 0, 0, saved, bytes.toString("UTF-8"));
+                    String next = NoriView.event(0, 8, kind | NoriView.night(this), 0, 0, 0, saved, bytes.toString("UTF-8"));
                     if (next == null || !saved.equals(prefs.getString("state", ""))) throw new IOException();
                     if (!prefs.edit().putString("state", next).commit()) throw new IOException();
                 }

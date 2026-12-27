@@ -47,6 +47,12 @@ Open [localhost:8000](http://localhost:8000). Serve the contents of `ui/build/we
 
 Build the fork as described below. Select **Try the Nori keyboard** in NoorType™ to test it without changing your Android keyboard. To use it in other apps, enable and choose **NoorType™ Nori** in the Android input method settings. The original **NoorType™** input method is still available. The two keyboards keep separate settings and learning files. Open Nori's menu to change its settings. The desktop app, Android and web remember the shape and height separately for portrait and landscape.
 
+### Edit and share themes
+
+Open **Menu → Themes** to pick a preset, follow the system appearance or create a named copy. Tap a saved theme to edit it. The arrow in the header pages through the 29 properties. Drag a channel to change a color, opacity or size. **Reset** undoes the current adjustment. **All colors** changes hue, saturation and brightness together. **ABC** returns to the keyboard to try it.
+
+**Use at night** assigns the active custom theme to dark mode. Choose a different daytime theme while in light mode. **Import** and **Export** use the original Android `NoorType theme` text format. Import keeps both copies if the name is already taken.
+
 ### Move your words and review corrections
 
 Choose **Menu → My words → My data**. **Export words** writes the original Android learning format. Import adds saved words and replaces correction and phrase history, so export a backup first. Files can contain personal text. Keep them somewhere private.

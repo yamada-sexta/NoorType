@@ -276,3 +276,60 @@ fn swipe_export_requires_consent_and_a_correction() {
     app.data(Data::ConfirmClear);
     assert!(app.settings.swipes.is_empty());
 }
+
+#[test]
+fn android_theme_text_and_all_parts_round_trip() {
+    let input = "Shared from Android\nNoorType theme\nname: Sea\nbackground: #00010203\nkey: #80efac01\ncorner: 4.5\ngap: 22\nrainbow: on\nfoo: future";
+    let skin = Skin::read(input).unwrap();
+    assert_eq!(skin.name, "Sea");
+    assert_eq!(skin[Part::Background], 0xff010203);
+    assert_eq!(skin[Part::Key], 0x80efac01);
+    assert_eq!(skin[Part::Corner], 45);
+    assert_eq!(skin[Part::Gap], 80);
+    assert_eq!(skin[Part::Rainbow], 1);
+    assert_eq!(skin.write().lines().count(), 31);
+    assert_eq!(Skin::read(&skin.write()).unwrap(), skin);
+    assert!(Skin::read("not a theme").is_none());
+}
+
+#[test]
+fn theme_editor_preview_reset_rename_and_export() {
+    use StyleAction::*;
+    let mut app = ready();
+    tap(&mut app, Action::Open(Page::Menu));
+    tap(&mut app, Action::Open(Page::Theme));
+    tap(&mut app, Action::Style(New));
+    tap(&mut app, Action::Style(Edit(Part::Key)));
+    let original = app.settings.skin();
+    app.pointer(2, 0, 128., 65., 3.);
+    app.pointer(2, 1, 510., 65., 3.1);
+    app.pointer(2, 2, 510., 65., 3.2);
+    assert_eq!(app.settings.skin()[Part::Key] >> 16 & 255, 255);
+    assert!(
+        app.frame(3.3)
+            .draw
+            .iter()
+            .any(|d| matches!(d, Draw::Gradient(..)))
+    );
+    tap(&mut app, Action::Style(Reset));
+    assert_eq!(app.settings.skin(), original);
+    tap(&mut app, Action::Open(Page::Design));
+    tap(&mut app, Action::Style(Rename));
+    type_word(&mut app, "forest");
+    tap(&mut app, Action::Enter);
+    assert_eq!(app.settings.skin().name, "forest");
+    assert!(app.before.is_empty());
+    tap(&mut app, Action::Style(Night));
+    app.activate(Action::Shade(0));
+    assert!(app.settings.custom().is_none());
+    let mut restored = App::new(&app.save());
+    restored.system_dark(true);
+    assert_eq!(restored.settings.skin().name, "forest");
+    let data = restored.export(Document::Theme).unwrap();
+    assert!(app.import(Document::Theme, &data));
+    assert_eq!(app.settings.skin().name, "forest 2");
+    app.style(Confirm);
+    assert!(app.settings.custom().is_none());
+    app.system_dark(true);
+    assert_eq!(app.settings.skin().name, "forest");
+}

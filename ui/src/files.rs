@@ -10,6 +10,7 @@ const MAX_RECORDING: usize = 2_000_000;
 pub enum Document {
     Words,
     Swipes,
+    Theme,
 }
 
 impl Document {
@@ -17,6 +18,7 @@ impl Document {
         match self {
             Self::Words => "noortype-words.txt",
             Self::Swipes => "misread-swipes.txt",
+            Self::Theme => "noortype-theme.txt",
         }
     }
 }
@@ -127,12 +129,26 @@ impl App {
         }
         Some(match kind {
             Document::Words => self.kb.composer.save(),
+            Document::Theme => self.settings.skin().write(),
             Document::Swipes => self.settings.swipes.clone(),
         })
     }
 
     pub fn import(&mut self, kind: Document, data: &str) -> bool {
-        if self.secure || self.normal.is_some() || kind != Document::Words || !valid_words(data) {
+        if self.secure || self.normal.is_some() {
+            return false;
+        }
+        if kind == Document::Theme {
+            if data.len() <= MAX_IMPORT
+                && let Some(s) = Skin::read(data)
+            {
+                self.add_skin(s);
+                return true;
+            }
+            self.notice = "Invalid theme";
+            return false;
+        }
+        if kind != Document::Words || !valid_words(data) {
             self.notice = "Invalid words file";
             return false;
         }

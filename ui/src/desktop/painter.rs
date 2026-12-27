@@ -130,7 +130,7 @@ impl Painter {
         );
         for d in &f.draw {
             match *d {
-                Draw::Box(x, y, w, h, r, c) => {
+                Draw::Box(x, y, w, h, r, c) | Draw::Gradient(x, y, w, h, r, c, _) => {
                     let mut path = PathBuilder::new();
                     let r = r.min(h / 2.).min(w / 2.);
                     path.move_to(x + r, y);
@@ -144,7 +144,27 @@ impl Painter {
                     path.quad_to(x, y, x + r, y);
                     path.close();
                     if let Some(p) = path.finish() {
-                        pix.fill_path(&p, &paint(c), FillRule::Winding, tr, None);
+                        let mut brush = paint(c);
+                        if let Draw::Gradient(_, _, _, _, _, _, last) = *d {
+                            use tiny_skia::{GradientStop, LinearGradient, Point, SpreadMode};
+                            let color = |c: u32| {
+                                let [r, g, b, a] = c.to_le_bytes();
+                                tiny_skia::Color::from_rgba8(r, g, b, a)
+                            };
+                            if let Some(shader) = LinearGradient::new(
+                                Point::from_xy(x, y),
+                                Point::from_xy(x, y + h),
+                                vec![
+                                    GradientStop::new(0., color(c)),
+                                    GradientStop::new(1., color(last)),
+                                ],
+                                SpreadMode::Pad,
+                                Transform::identity(),
+                            ) {
+                                brush.shader = shader;
+                            }
+                        }
+                        pix.fill_path(&p, &brush, FillRule::Winding, tr, None);
                     }
                 }
                 Draw::Text(x, y, size, width, ref s, c) => self.text(

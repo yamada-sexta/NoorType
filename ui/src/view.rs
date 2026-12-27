@@ -10,6 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Serialize)]
 pub enum Draw {
+    Gradient(f32, f32, f32, f32, f32, u32, u32),
     Box(f32, f32, f32, f32, f32, u32),
     Text(f32, f32, f32, f32, String, u32),
     Line(f32, f32, f32, f32, f32, u32),
@@ -21,11 +22,15 @@ fn rgb(c: u32) -> Color {
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_xywh(x, y, w, h)
 }
-const ACCENTS: [u32; 5] = [0x57dfc2, 0x79baff, 0xc3a1ff, 0xff8ea8, 0xffbd6a];
+#[path = "view_theme.rs"]
+mod editor;
+
+pub(crate) const ACCENTS: [u32; 5] = [0x57dfc2, 0x79baff, 0xc3a1ff, 0xff8ea8, 0xffbd6a];
 struct View {
     theme: ResolvedTheme,
     accent: Color,
     bg: Color,
+    skin: Option<Skin>,
     key: Color,
     side: Color,
     fg: Color,
@@ -41,7 +46,7 @@ impl View {
         static THEMES: std::sync::LazyLock<[ResolvedTheme; 2]> = std::sync::LazyLock::new(|| {
             [true, false].map(|dark| ResolvedTheme::new(Style::MaterialExpressive, dark))
         });
-        let theme = THEMES[usize::from(s.light)];
+        let theme = THEMES[usize::from(s.light())];
         let palette = theme.palette();
         let bg = rgb(if s.rainbow {
             0
@@ -58,6 +63,7 @@ impl View {
         let accent = rgb(ACCENTS[s.accent]);
         Self {
             theme,
+            skin: None,
             bg,
             fg,
             accent: if s.light {
@@ -77,6 +83,71 @@ impl View {
             draw: vec![],
             animating: false,
             count: 0,
+        }
+    }
+
+    fn apply(&mut self, s: &Skin) {
+        self.bg = s.color(Part::Background);
+        self.fg = s.color(Part::Text);
+        self.muted = s.color(Part::Hints);
+        self.key = s.color(Part::Key);
+        self.side = s.color(Part::Special);
+        self.accent = s.color(Part::Accent);
+        self.skin = Some(s.clone());
+    }
+
+    fn gradient(&mut self, r: Rect, radius: f32, a: Color, b: Color) {
+        if a == b {
+            self.fill(r, radius, a);
+        } else {
+            self.draw.push(Draw::Gradient(
+                r.left(),
+                r.top(),
+                r.width(),
+                r.height(),
+                radius,
+                a.to_rgba_u32(),
+                b.to_rgba_u32(),
+            ));
+        }
+    }
+
+    fn background(&mut self, r: Rect, s: &Skin) {
+        self.gradient(r, 0., s.color(Part::Background), s.color(Part::Floor));
+        let cloth = s[Part::Cloth] as f32 / 1000.;
+        if cloth > 0. {
+            for i in (0..r.width() as usize).step_by(4) {
+                let x = r.left() + i as f32;
+                self.line(
+                    Vec2::new(x, r.top()),
+                    Vec2::new(x, r.bottom()),
+                    0.8,
+                    rgb(0xffffff).alpha_multiply(cloth),
+                );
+            }
+            for i in (0..r.height() as usize).step_by(3) {
+                let y = r.top() + i as f32;
+                self.line(
+                    Vec2::new(r.left(), y),
+                    Vec2::new(r.right(), y),
+                    0.9,
+                    rgb(0).alpha_multiply(cloth),
+                );
+            }
+        }
+        if s[Part::Stripe] != 0 {
+            for i in 0..3 {
+                self.fill(
+                    rect(
+                        r.left(),
+                        r.top() + i as f32 * r.height() * 0.4,
+                        r.width(),
+                        r.height() * 0.2,
+                    ),
+                    0.,
+                    s.color(Part::Stripe),
+                );
+            }
         }
     }
 
@@ -162,12 +233,25 @@ impl View {
                 ButtonStyle::SURFACE
             },
             state,
-            radius: Radius::Fixed([1., 8., 15., 26.][s.radius]),
+            radius: Radius::Fixed(
+                self.skin
+                    .as_ref()
+                    .map_or([1., 8., 15., 26.][s.radius], |skin| {
+                        skin[Part::Corner] as f32 / 10.
+                    }),
+            ),
         });
         if app.buttons.len() <= self.count {
             app.buttons.push(Button::default());
         }
-        let gap = [0.5, 1.6, 2.8, 4.][s.gap];
+        let gap = self
+            .skin
+            .as_ref()
+            .map_or([0.5, 1.6, 2.8, 4.][s.gap], |skin| {
+                skin[Part::Gap] as f32 / 10.
+            })
+            .min(r.height() * 0.35)
+            .min(r.width() * 0.35);
         let button = &mut app.buttons[self.count];
         self.count += 1;
         let face = button.draw(r.expand(-gap), &visual, state);
@@ -180,34 +264,69 @@ impl View {
         } else {
             self.side
         };
+        let skin = self.skin.as_ref();
+        let normal = matches!(key, Letter(_) | Type(_) | Emoji(_));
+        let mut bottom = if selected {
+            fill
+        } else {
+            skin.map_or(fill, |s| {
+                s.color(if normal {
+                    Part::KeyBottom
+                } else {
+                    Part::SpecialBottom
+                })
+            })
+        };
         if pressed {
-            fill = fill.lerp(self.accent, 0.55);
+            fill = skin.map_or(fill.lerp(self.accent, 0.55), |s| s.color(Part::Pressed));
+            bottom = fill;
         }
         if s.motion && matches!(key, Letter(_)) {
             for f in app.fingers.values() {
                 let d = f.point - r.center();
                 let amount = (1. - d.length() / 99.).max(0.);
                 bounds = bounds.translated(d * (0.12 * amount));
-                fill = fill.lerp(self.accent, amount * 0.22);
+                let lit = skin.map_or(self.accent, |s| s.color(Part::Light));
+                fill = fill.lerp(lit, amount * 0.22);
+                bottom = bottom.lerp(lit, amount * 0.22);
             }
         }
-        if app.peck && app.page == Page::Letters {
-            self.fill(bounds, face.radius, self.fg);
-            bounds = bounds.expand(-1.);
-        }
-        self.fill(bounds, face.radius, fill);
-        self.text(
-            bounds,
-            label,
-            size,
-            if selected {
-                self.bg
-            } else if matches!(key, Letter(_) | Type(_) | Emoji(_)) {
+        let bare = skin.is_some_and(|s| s[Part::Bare] != 0) && r.bottom() >= HEIGHT && !pressed;
+        let edge = skin.map_or(
+            if app.peck {
                 self.fg
             } else {
-                self.muted
+                Color::TRANSPARENT
             },
+            |s| s.color(if app.peck { Part::Peck } else { Part::Slide }),
         );
+        let ink = if selected {
+            self.bg
+        } else if normal {
+            skin.map_or(self.fg, |s| s.color(Part::Letters))
+        } else {
+            self.fg
+        };
+        let shine = skin.map_or(0., |s| s[Part::Shine] as f32 / 1000.);
+        let shadow = skin.map_or(0., |s| s[Part::Shadow] as f32 / 1000.);
+        if !bare {
+            if shadow > 0. {
+                self.fill(
+                    bounds.translated(Vec2::new(0., 1.5)),
+                    face.radius,
+                    rgb(0).alpha_multiply(shadow),
+                );
+            }
+            if !edge.is_transparent() && app.page == Page::Letters {
+                self.fill(bounds, face.radius, edge);
+                bounds = bounds.expand(-1.);
+            }
+            if shine > 0. {
+                fill = fill.lerp(rgb(0xffffff), shine * 0.6);
+            }
+            self.gradient(bounds, face.radius, fill, bottom);
+        }
+        self.text(bounds, label, size, ink);
     }
 
     fn grid(
@@ -249,7 +368,15 @@ impl View {
                 app,
                 Action::Enter,
                 area,
-                &format!("Find emoji    {}    ↵", app.query),
+                &format!(
+                    "{}    {}    ↵",
+                    if app.naming {
+                        "Theme name"
+                    } else {
+                        "Find emoji"
+                    },
+                    app.query
+                ),
                 19.,
                 false,
             );
@@ -429,10 +556,12 @@ impl View {
             let mut last = BTreeMap::new();
             for m in &app.trail {
                 let t = ((app.now - m.time) / 0.32) as f32;
-                let color = if app.settings.rainbow {
+                let color = if self.skin.as_ref().is_some_and(|s| s[Part::Rainbow] != 0) {
                     rgb(ACCENTS[(m.time * 18.) as usize % 5])
                 } else {
-                    self.accent
+                    self.skin
+                        .as_ref()
+                        .map_or(self.accent, |s| s.color(Part::Touch))
                 };
                 if let Some(p) = last.insert(m.id, m.point) {
                     self.line(p, m.point, 8. * (1. - t), color.alpha_multiply(1. - t));
@@ -454,7 +583,17 @@ impl View {
             if let Some(c) = app.choices.get(i) {
                 let r = app.projected(rect(a.x, a.y, b.x - a.x, b.y - a.y));
                 let chosen = Some(i) == app.choice;
-                self.fill(r, 6., if chosen { self.accent } else { self.side });
+                self.fill(
+                    r,
+                    6.,
+                    if chosen {
+                        self.accent
+                    } else {
+                        self.skin
+                            .as_ref()
+                            .map_or(self.side, |s| s.color(Part::Choice))
+                    },
+                );
                 self.text(
                     r,
                     &c.to_string(),
@@ -607,7 +746,13 @@ impl App {
         self.targets.begin();
         v.fill(rect(0., 0., WIDTH, HEIGHT), 0., v.bg);
         match self.page {
-            Page::Letters | Page::Symbols | Page::More | Page::Numbers => v.keys(self),
+            Page::Letters | Page::Symbols | Page::More | Page::Numbers => {
+                let skin = self.settings.skin();
+                v.apply(&skin);
+                v.background(rect(0., 0., WIDTH, HEIGHT), &skin);
+                v.keys(self);
+            }
+            Page::Color | Page::Tint => v.design(self),
             _ => v.panel(self),
         }
         self.targets.finish();
@@ -681,25 +826,20 @@ impl View {
             }
             Page::Theme => {
                 cols = 5;
-                rows = 2;
-                for (i, label) in [
-                    "Light", "Dark", "Rainbow", "Corners", "Gap", "Mint", "Blue", "Lilac", "Rose",
-                    "Gold",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    items.push((
-                        Shade(i),
-                        match i {
-                            3 => format!("Corners {}", s.radius + 1),
-                            4 => format!("Gap {}", s.gap + 1),
-                            _ => label.to_string(),
-                        },
-                        i == s.accent + 5 || i == if s.rainbow { 2 } else { usize::from(!s.light) },
-                    ));
-                }
-                "Themes".into()
+                rows = 4;
+                items = Self::themes(app);
+                format!("Themes · {}", s.skin().name)
+            }
+            Page::Design => {
+                cols = 4;
+                rows = 4;
+                items = Self::parts(app);
+                s.skin().name
+            }
+            Page::RemoveTheme => {
+                add(Style(StyleAction::Confirm), "Delete");
+                add(Open(Page::Design), "Cancel");
+                "Delete this theme?".into()
             }
             Page::Edit => {
                 cols = 4;
@@ -815,6 +955,8 @@ impl View {
             _ => return,
         };
         let back = match app.page {
+            Page::Design => Page::Theme,
+            Page::RemoveTheme => Page::Design,
             Page::Files => Page::Words,
             Page::Consent | Page::Clear => Page::Files,
             Page::Menu | Page::Emoji | Page::Word | Page::Choices => Page::Letters,

@@ -7,6 +7,8 @@ mod files;
 use files::{Data, Recording};
 pub use files::{Document, MAX_IMPORT, Transfer};
 mod input;
+mod theme;
+use theme::{Library, Part, Skin, StyleAction};
 mod view;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -36,6 +38,10 @@ enum Page {
     Menu,
     Settings,
     Theme,
+    Design,
+    Color,
+    Tint,
+    RemoveTheme,
     Emoji,
     Words,
     Files,
@@ -71,12 +77,14 @@ enum Action {
     Word(usize),
     Edit(usize),
     Data(Data),
+    Style(StyleAction),
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct Settings {
     light: bool,
+    themes: Library,
     rainbow: bool,
     compact: bool,
     digits: bool,
@@ -124,6 +132,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             light: false,
+            themes: Library::default(),
             rainbow: false,
             compact: false,
             digits: false,
@@ -208,6 +217,10 @@ pub struct App {
     offset: usize,
     query: String,
     search: bool,
+    naming: bool,
+    edit_part: Part,
+    original: Option<Skin>,
+    tint: [f32; 3],
     replace_emoji: bool,
     emoji: Vec<&'static str>,
     words: Vec<String>,
@@ -235,6 +248,9 @@ impl App {
             kb.composer.load(&settings.learned);
         }
         settings.learned.clear();
+        let n = settings.themes.own.len();
+        settings.themes.day = settings.themes.day.filter(|&i| i < n);
+        settings.themes.night = settings.themes.night.filter(|&i| i < n);
         settings.pause %= PAUSES.len();
         settings.shape %= 4;
         settings.wide_shape %= 4;
@@ -263,6 +279,10 @@ impl App {
             offset: 0,
             query: String::new(),
             search: false,
+            naming: false,
+            edit_part: Part::Background,
+            original: None,
+            tint: [0.5; 3],
             replace_emoji: false,
             emoji: EMOJI
                 .lines()
@@ -320,7 +340,7 @@ impl App {
         }
     }
     pub fn dark(&self) -> bool {
-        !self.settings.light
+        !self.settings.light()
     }
 
     pub fn context(&mut self, before: &str, after: &str) {
@@ -392,6 +412,7 @@ impl App {
         }
         if page != Page::Letters {
             self.search = false;
+            self.naming = false;
         }
     }
 }
