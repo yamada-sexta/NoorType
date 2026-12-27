@@ -10,6 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Serialize)]
 pub enum Draw {
+    Mesh(f32, f32, f32, f32, f32, u32, u32, Vec<[f32; 2]>),
     Gradient(f32, f32, f32, f32, f32, u32, u32),
     Box(f32, f32, f32, f32, f32, u32),
     Text(f32, f32, f32, f32, String, u32),
@@ -24,6 +25,8 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
 }
 #[path = "view_theme.rs"]
 mod editor;
+#[path = "motion.rs"]
+mod motion;
 #[path = "view_resize.rs"]
 mod placement;
 
@@ -259,6 +262,7 @@ impl View {
         let face = button.draw(r.expand(-gap), &visual, state);
         self.animating |= face.animating;
         let mut bounds = face.bounds;
+        let face_radius = face.radius;
         let mut fill = if selected {
             self.accent
         } else if matches!(key, Letter(_) | Type(_) | Emoji(_)) {
@@ -290,7 +294,11 @@ impl View {
                 bounds = bounds.translated(d * (s.prefs.jiggle as f32 * 0.04 * amount));
                 let sink = amount * s.prefs.sink as f32 * 0.0015;
                 bounds = bounds.expand(-bounds.height().min(bounds.width()) * sink);
-                let lit = skin.map_or(self.accent, |s| s.color(Part::Light));
+                let lit = if skin.is_some_and(|s| s[Part::Rainbow] != 0) {
+                    Self::shimmer(app.now, r.left() + r.top())
+                } else {
+                    skin.map_or(self.accent, |s| s.color(Part::Light))
+                };
                 fill = fill.lerp(lit, amount * (s.prefs.light as f32 / 270.));
                 bottom = bottom.lerp(lit, amount * (s.prefs.light as f32 / 270.));
             }
@@ -319,18 +327,18 @@ impl View {
             if shadow > 0. {
                 self.fill(
                     bounds.translated(Vec2::new(0., 1.5)),
-                    face.radius,
+                    face_radius,
                     rgb(0).alpha_multiply(shadow),
                 );
             }
             if !edge.is_transparent() && app.page == Page::Letters {
-                self.fill(bounds, face.radius, edge);
+                self.surface(app, bounds, face_radius, edge, edge);
                 bounds = bounds.expand(-1.);
             }
             if shine > 0. {
                 fill = fill.lerp(rgb(0xffffff), shine * 0.6);
             }
-            self.gradient(bounds, face.radius, fill, bottom);
+            self.surface(app, bounds, face_radius, fill, bottom);
         }
         self.text(bounds, label, size, ink);
     }
@@ -630,45 +638,8 @@ impl View {
                 );
             }
         }
-        if app.settings.motion {
-            if let Some(word) = app.current.first() {
-                let mut prev = None;
-                for c in word.to_lowercase().chars() {
-                    if let Some((_, r)) = app.bounds.iter().find(|(k, _)| *k == Letter(c)) {
-                        let r = app.projected(*r);
-                        if let Some(p) = prev {
-                            self.line(p, r.center(), 4., self.accent.alpha_multiply(0.36));
-                        }
-                        prev = Some(r.center());
-                    }
-                }
-            }
-            let mut last = BTreeMap::new();
-            for m in &app.trail {
-                let t = ((app.now - m.time) / 0.32) as f32;
-                let color = if self.skin.as_ref().is_some_and(|s| s[Part::Rainbow] != 0) {
-                    rgb(ACCENTS[(m.time * 18.) as usize % 5])
-                } else {
-                    self.skin
-                        .as_ref()
-                        .map_or(self.accent, |s| s.color(Part::Touch))
-                };
-                if let Some(p) = last.insert(m.id, m.point) {
-                    self.line(p, m.point, 8. * (1. - t), color.alpha_multiply(1. - t));
-                }
-                if m.end {
-                    last.remove(&m.id);
-                    let radius = 10. + t * 32.;
-                    for i in 0..24 {
-                        let at = |i: i32| {
-                            let a = i as f32 * std::f32::consts::TAU / 24.;
-                            m.point + Vec2::new(a.cos(), a.sin()) * radius
-                        };
-                        self.line(at(i), at(i + 1), 2., color.alpha_multiply(1. - t));
-                    }
-                }
-            }
-        }
+        self.effects(app);
+        self.quick(app);
         for (i, (a, b)) in app.kb.choice_bounds().enumerate() {
             if let Some(c) = app.choices.get(i) {
                 let r = app.projected(rect(a.x, a.y, b.x - a.x, b.y - a.y));
@@ -856,6 +827,7 @@ impl App {
                 v.background(rect(0., 0., WIDTH, HEIGHT), &skin);
                 v.keys(self);
             }
+            Page::Emoji => v.emoji_slide(self),
             Page::Tune => v.tune(self),
             Page::Resize => v.resize(self),
             Page::Color | Page::Tint => v.design(self),

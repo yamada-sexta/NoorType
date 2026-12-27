@@ -116,7 +116,7 @@ function render() {
     ctx.lineCap = "round";
     const cssColor = rgba => 'rgba(' + [rgba&255,rgba>>8&255,rgba>>16&255,(rgba>>>24)/255].join(",") + ')';
     for (const command of f.draw) {
-        const [kind, [x,y,a,b,c,rgba,last]] = Object.entries(command)[0];
+        const [kind, [x,y,a,b,c,rgba,last,points]] = Object.entries(command)[0];
         const color = cssColor(rgba);
         ctx.fillStyle = color;
         ctx.beginPath();
@@ -125,14 +125,17 @@ function render() {
             ctx.setTransform(sy, 0, 0, sy, x*sx, y*sy);
             ctx.fillText(c, 0, 0, b*sx/sy);
             ctx.setTransform(sx, 0, 0, sy, 0, 0);
-        } else if (kind === "Box" || kind === "Gradient") {
-            if (kind === "Gradient") {
+        } else if (kind === "Box" || kind === "Gradient" || kind === "Mesh") {
+            if (last !== undefined && last !== rgba) {
                 const gradient = ctx.createLinearGradient(x,y,x,y+b);
                 gradient.addColorStop(0,color);
                 gradient.addColorStop(1,cssColor(last));
                 ctx.fillStyle = gradient;
             }
-            ctx.roundRect(x,y,a,b,c);
+            if (points) {
+                for (const [px,py] of points) ctx.lineTo(px,py);
+                ctx.closePath();
+            } else ctx.roundRect(x,y,a,b,c);
             ctx.fill();
         } else {
             ctx.strokeStyle = color;

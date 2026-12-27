@@ -410,3 +410,49 @@ fn clipboard_persists_pins_only() {
     restored.activate(Action::Pin(0));
     assert!(!restored.save().contains("pin me"));
 }
+
+#[test]
+fn recent_emoji_follows_the_held_finger_and_can_be_cancelled() {
+    let mut app = ready();
+    app.settings.recent.push("😀".into());
+    let start = center(&app, Action::Open(Page::Symbols));
+    for phase in [3, 2] {
+        app.pointer(1, 0, start.x, start.y, 2.);
+        app.pointer(1, 1, start.x, start.y - 50., 2.1);
+        let r = app.quick.as_ref().unwrap().cells[0].1;
+        app.frame(2.15);
+        app.pointer(1, phase, r.center().x, r.center().y, 2.3);
+        assert!(app.quick.is_none());
+        if phase == 3 {
+            assert!(app.visible().is_empty());
+        }
+    }
+    assert_eq!(app.visible(), "😀");
+    assert_eq!(app.page, Page::Letters);
+}
+
+#[test]
+fn curved_key_edges_and_touch_animation_stay_finite() {
+    let mut app = ready();
+    app.activate(Action::Shade(2));
+    app.settings.shape = 2;
+    app.configure();
+    let f = app.frame(2.);
+    assert!(f.draw.iter().any(|d| matches!(d, Draw::Mesh(..))));
+    type_word(&mut app, "hello");
+    let f = app.frame(app.now + 0.01);
+    assert!(f.draw.iter().any(|d| matches!(d, Draw::Line(..))));
+    assert!(!serde_json::to_string(&f.draw).unwrap().contains("null"));
+    assert_eq!(app.visible(), "Hello");
+}
+
+#[test]
+fn hold_period_offers_punctuation() {
+    let mut app = ready();
+    let p = center(&app, Action::Type('.'));
+    app.pointer(2, 0, p.x, p.y, 2.);
+    app.frame(2.5);
+    assert!(app.choices.contains(&'?'));
+    app.pointer(2, 3, p.x, p.y, 2.6);
+    assert!(app.choices.is_empty() && app.visible().is_empty());
+}

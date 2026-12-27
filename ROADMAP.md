@@ -9,12 +9,12 @@ The goal: somebody who loved Nintype can switch without missing it. In order of 
 - [x] Peck and slide, shift and lock, accents and digits, punctuation, symbols, cursor drag and backspace
 - [x] Emoji search, recent emoji, word replacement, word menu, learning, private mode and local preferences
 - [x] Compact bar, split and one-handed layouts with separate portrait and landscape presets, light, dark and rainbow themes, basic motion, speed and optional haptics on Android and supported browsers
-- [ ] Finish visual parity for the key mesh, arc edges, shimmer, word curves and sliding emoji panels
+- [x] Bend key edges with the arc, deform them under fingers and draw shimmer, word curves, discs, trails, rings and sliding emoji panels
 - [x] Edit and share named themes using all Android theme properties and the original file format
 - [x] Drag handles for height, lift, bar size, one-handed width and bend, and the split gap
 - [x] Import and export learning files and optionally save, clear and export corrected swipes for replay
 - [x] Timing, capitalization, phrases, bar modes, punctuation, key faces, hints, font, feedback and clipboard pins
-- [ ] Finish the finger, curve and sliding-panel effects controlled by the motion settings
+- [x] Hold and slide over recent emoji, cancel by dragging away, and hold period for punctuation
 - [ ] Test more IME clients, selection handling and Wayland compositors. Package for additional operating systems
 
 ## Custom owner-injected tasks that I believe are more important first

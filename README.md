@@ -47,6 +47,10 @@ Open [localhost:8000](http://localhost:8000). Serve the contents of `ui/build/we
 
 Build the fork as described below. Select **Try the Nori keyboard** in NoorType™ to test it without changing your Android keyboard. To use it in other apps, enable and choose **NoorType™ Nori** in the Android input method settings. The original **NoorType™** input method is still available. The two keyboards keep separate settings and learning files. Open Nori's menu to change its settings. The desktop app, Android and web remember the shape and height separately for portrait and landscape.
 
+### Gestures
+
+Swipe up from **123** and lift over a recent emoji to insert it. Drag away to cancel. Swipe down from **123** for the full picker, or down from **X** to replace the preceding word with a matching emoji. Hold the period key for punctuation. Hold a word in the bar to change its spelling or rating.
+
 ### Typing and preferences
 
 **Settings** includes Flow, Slots and List suggestion bars, auto capitalization for all text or only fields that request it, curly quotes and phrase suggestions. Use **Timing & motion** for pause and hold delays, jiggle, light and sink. Android and supported browsers can play key sounds and give tactile feedback.

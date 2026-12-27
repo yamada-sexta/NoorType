@@ -16,6 +16,7 @@ impl App {
             self.recording.cancel(*id);
             self.kb.composer.engine.cancel(*id);
         }
+        self.quick = None;
         self.fingers.clear();
         self.choices.clear();
         self.kb.backspace(Touch::Cancel, vec2(0., 0.), 54.);
@@ -37,6 +38,16 @@ impl App {
             2 => Touch::Up,
             _ => Touch::Cancel,
         };
+        if let Some(q) = &self.quick {
+            if id == q.id {
+                if touch == Touch::Cancel {
+                    self.quick = None;
+                } else {
+                    self.quick_move(p, touch == Touch::Up);
+                }
+            }
+            return;
+        }
         if touch == Touch::Down {
             let mut dispatch = Dispatcher::default();
             dispatch.dispatch(ControlEvent::Press(p), &self.targets);
@@ -195,6 +206,15 @@ impl App {
                     }
                 }
             }
+            Action::Type('.') if f.choosing => {
+                self.choice = self.kb.move_choice(pos);
+                if up {
+                    if let Some(c) = self.kb.finish_choice(id, self.now) {
+                        self.type_char(c);
+                    }
+                    self.choices.clear();
+                }
+            }
             Action::Erase => {
                 if self.settings.flicks
                     && !f.dragged
@@ -238,9 +258,11 @@ impl App {
             Action::Open(Page::Symbols) if moved && !self.secure => {
                 if delta.y.abs() > 18. || delta.x > 22. {
                     self.settle();
-                    self.open(Page::Emoji);
-                    if delta.y < 0. {
-                        self.activate(Action::Recent);
+                    if delta.y < -18. {
+                        self.quick(id, f.start);
+                        self.quick_move(p, up);
+                    } else {
+                        self.open(Page::Emoji);
                     }
                     return;
                 }
@@ -288,6 +310,17 @@ impl App {
             Action::Letter(c) => {
                 self.choices = self.kb.start_choices(id, c, symbols(c));
                 self.choice = self.kb.move_choice(pos);
+                f.choosing = !self.choices.is_empty();
+            }
+            Action::Type('.') => {
+                let marks = if self.settings.compact {
+                    ".?!,'\"-:;@"
+                } else {
+                    ".?!'\"-:;@"
+                };
+                let center = vec2(f.start.x, f.start.y);
+                self.choices = self.kb.start_flick(center, Flick::Up, None, marks, center);
+                self.choice = self.kb.move_choice(center);
                 f.choosing = !self.choices.is_empty();
             }
             Action::Bar(i) => self.word_menu(i, true),

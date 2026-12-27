@@ -49,6 +49,18 @@ impl Arc {
         )
     }
 
+    pub(crate) fn surface(self, center: Vec2) -> Option<impl Fn(Vec2) -> Vec2> {
+        let q = self.straight(center);
+        if q.y < self.top || q.y >= self.top + 3. * self.row {
+            return None;
+        }
+        let width = self.width(q.y);
+        Some(move |p: Vec2| {
+            let d = p - center;
+            self.middle(q + Vec2::new(d.x / width, d.y / (1. - self.bend / 3.)))
+        })
+    }
+
     pub(crate) fn key(self, r: Rect) -> Rect {
         if r.center().y < self.top || r.center().y >= self.top + 3. * self.row {
             return r;

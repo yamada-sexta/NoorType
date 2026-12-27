@@ -34,6 +34,7 @@ final class NoriView extends View {
     private final int handle = ++next;
     private final Supplier<InputConnection> editor;
     private final SharedPreferences prefs;
+    private final android.graphics.Path mesh = new android.graphics.Path();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final double epoch = (System.currentTimeMillis() - SystemClock.uptimeMillis()) / 1000.;
     private String before = "", after = "";
@@ -231,7 +232,24 @@ final class NoriView extends View {
                     canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2, paint);
                 } else {
                     float c = (float)args.getDouble(4);
-                    if (kind.equals("Gradient")) {
+                    if (kind.equals("Mesh")) {
+                        JSONArray path = args.getJSONArray(7);
+                        mesh.rewind();
+                        for (int j = 0; j < path.length(); ++j) {
+                            JSONArray point = path.getJSONArray(j);
+                            float px = (float)point.getDouble(0), py = (float)point.getDouble(1);
+                            if (j == 0) mesh.moveTo(px, py);
+                            else mesh.lineTo(px, py);
+                        }
+                        mesh.close();
+                        int end = (int)args.getLong(6);
+                        if (end != color) {
+                            paint.setAlpha(255);
+                            paint.setShader(new LinearGradient(x, y, x, y + b, argb(color), argb(end), Shader.TileMode.CLAMP));
+                        }
+                        canvas.drawPath(mesh, paint);
+                        paint.setShader(null);
+                    } else if (kind.equals("Gradient")) {
                         paint.setAlpha(255);
                         paint.setShader(new LinearGradient(x, y, x, y + b, argb(color), argb((int)args.getLong(6)), Shader.TileMode.CLAMP));
                         canvas.drawRoundRect(x, y, x + a, y + b, c, c, paint);

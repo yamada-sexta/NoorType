@@ -157,14 +157,21 @@ class Panel(Gtk.Window):
                 w, h = layout.get_pixel_size()
                 ctx.move_to(x - w / 2, y - h / 2)
                 PangoCairo.show_layout(ctx, layout)
-            elif kind in ("Box", "Gradient"):
-                if kind == "Gradient":
+            elif kind in ("Box", "Gradient", "Mesh"):
+                if rest and rest[0] != rgba:
                     gradient = cairo.LinearGradient(x, y, x, y + b)
                     for i, color in enumerate([rgba, rest[0]]):
                         gradient.add_color_stop_rgba(
                             i, *(c / 255 for c in color.to_bytes(4, "little"))
                         )
                     ctx.set_source(gradient)
+                if kind == "Mesh":
+                    ctx.new_sub_path()
+                    for px, py in rest[1]:
+                        ctx.line_to(px, py)
+                    ctx.close_path()
+                    ctx.fill()
+                    continue
                 r = min(value, a / 2, b / 2)
                 ctx.new_sub_path()
                 for i, (cx, cy) in enumerate(

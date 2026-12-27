@@ -137,22 +137,34 @@ impl Painter {
         );
         for d in &f.draw {
             match *d {
-                Draw::Box(x, y, w, h, r, c) | Draw::Gradient(x, y, w, h, r, c, _) => {
+                Draw::Mesh(x, y, w, h, r, c, ..)
+                | Draw::Box(x, y, w, h, r, c)
+                | Draw::Gradient(x, y, w, h, r, c, _) => {
                     let mut path = PathBuilder::new();
-                    let r = r.min(h / 2.).min(w / 2.);
-                    path.move_to(x + r, y);
-                    path.line_to(x + w - r, y);
-                    path.quad_to(x + w, y, x + w, y + r);
-                    path.line_to(x + w, y + h - r);
-                    path.quad_to(x + w, y + h, x + w - r, y + h);
-                    path.line_to(x + r, y + h);
-                    path.quad_to(x, y + h, x, y + h - r);
-                    path.line_to(x, y + r);
-                    path.quad_to(x, y, x + r, y);
+                    if let Draw::Mesh(_, _, _, _, _, _, _, ref points) = *d {
+                        path.move_to(points[0][0], points[0][1]);
+                        for &[px, py] in &points[1..] {
+                            path.line_to(px, py);
+                        }
+                    } else {
+                        let r = r.min(h / 2.).min(w / 2.);
+                        path.move_to(x + r, y);
+                        path.line_to(x + w - r, y);
+                        path.quad_to(x + w, y, x + w, y + r);
+                        path.line_to(x + w, y + h - r);
+                        path.quad_to(x + w, y + h, x + w - r, y + h);
+                        path.line_to(x + r, y + h);
+                        path.quad_to(x, y + h, x, y + h - r);
+                        path.line_to(x, y + r);
+                        path.quad_to(x, y, x + r, y);
+                    }
                     path.close();
                     if let Some(p) = path.finish() {
                         let mut brush = paint(c);
-                        if let Draw::Gradient(_, _, _, _, _, _, last) = *d {
+                        if let Draw::Gradient(_, _, _, _, _, _, last)
+                        | Draw::Mesh(_, _, _, _, _, _, last, _) = *d
+                            && c != last
+                        {
                             use tiny_skia::{GradientStop, LinearGradient, Point, SpreadMode};
                             let color = |c: u32| {
                                 let [r, g, b, a] = c.to_le_bytes();

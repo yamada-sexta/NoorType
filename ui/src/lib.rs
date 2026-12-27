@@ -9,6 +9,7 @@ pub use files::{Document, MAX_IMPORT, Transfer};
 mod input;
 mod preferences;
 use preferences::{Preference, Preferences, Slider};
+mod quick;
 mod resize;
 use resize::{Dimensions, Handle};
 mod theme;
@@ -249,6 +250,8 @@ pub struct App {
     tint: [f32; 3],
     replace_emoji: bool,
     emoji: Vec<&'static str>,
+    quick: Option<quick::Quick>,
+    emoji_start: f64,
     words: Vec<String>,
     fingers: BTreeMap<i32, Finger>,
     trail: Vec<Mark>,
@@ -322,6 +325,8 @@ impl App {
             original: None,
             tint: [0.5; 3],
             replace_emoji: false,
+            quick: None,
+            emoji_start: -1.,
             emoji: EMOJI
                 .lines()
                 .filter_map(|l| l.split_once('\t').map(|(e, _)| e))
@@ -436,6 +441,9 @@ impl App {
 
     fn open(&mut self, page: Page) {
         self.notice = "";
+        if page == Page::Emoji && self.page != page {
+            self.emoji_start = self.now;
+        }
         self.page = page;
         self.offset = 0;
         if page == Page::Words {
