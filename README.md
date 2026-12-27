@@ -1,6 +1,6 @@
 # NoorType™
 
-A free and open source swipe keyboard for Android, for everyone who misses Nintype: swipe with two thumbs at once, tap in between, and
+A free and open source swipe keyboard for Android, desktop and the web, for everyone who misses Nintype: swipe with two thumbs at once, tap in between, and
 let short pauses put the spaces.
 
 Early days: it is good enough for daily typing in English, has the first of the effects that made Nintype pretty, and lacks some of
@@ -9,7 +9,49 @@ its adjustments. [ROADMAP.md](ROADMAP.md) says what is next.
 <img src="docs/keyboard.png" alt="The word hello, swiped, as a curve through its letters" width="360">
 <img src="docs/rainbow.png" alt="The black theme with rainbow colors around the finger" width="360">
 
-## What it does
+## Run the Nori keyboard
+
+This fork shares one Rust keyboard between the native desktop app, the browser and Android. The desktop app and web page open with a text field. On Linux there is also an experimental IBus panel for typing in other apps.
+
+Cargo fetches [Nori from Shrimply](https://github.com/soirihiroka/shrimply/tree/da743556645c1cd0cb1b8f038e91ec12947551b7/editor/crates/nori) by Git revision. You do not need a sibling checkout. The first build downloads Shrimply's submodules and shader tools, which can take several minutes. Run Cargo inside `ui/` so rustup selects the pinned toolchain.
+
+### Desktop
+
+    cd ui
+    cargo run --locked
+
+Swipe with the mouse or a touchscreen, or use the physical keyboard. Use Ctrl+C and Ctrl+V (Command on Mac) to copy the whole draft and paste. The menu also has an **Edit text** page. The app stores keyboard preferences and learning data in its local data directory. It does not save the draft.
+
+### Linux input method
+
+With IBus running, install the system Python bindings for GObject, GTK 3, IBus and Cairo. Build the desktop app first. In one terminal run the panel and in another select it.
+
+    cd ui
+    cargo build --locked
+    ./ibus.py
+
+    ibus engine noortype
+
+The component lasts for this session. Switch to your previous input method before stopping the panel. It only edits text entered through the panel since focus changed. It hides in fields marked private or hidden. Window placement depends on the compositor.
+
+### Browser
+
+    cd ui
+    cargo install wasm-bindgen-cli --version 0.2.130 --locked --root build/tools
+    ./build-web.sh
+    python3 -m http.server 8000 --bind 127.0.0.1 --directory build/web
+
+Open [localhost:8000](http://localhost:8000). Serve the contents of `ui/build/web/` together, including the Wasm file and font. All recognition runs in the page. Preferences and learned words are in browser local storage for the origin. The page cannot register a system keyboard.
+
+### Android
+
+Build the fork as described below. Select **Try the Nori keyboard** in NoorType™ to test it without changing your Android keyboard. To use it in other apps, enable and choose **NoorType™ Nori** in the Android input method settings. The original **NoorType™** input method is still available. The two keyboards keep separate settings and learning files. Open Nori's menu to change its settings. The desktop app, Android and web remember the shape and height separately for portrait and landscape.
+
+### Port status
+
+The Nori keyboard has slide and peck typing, alternatives, word ratings, auto spacing, flicks, accents, emoji and search, symbols, cursor and erase gestures, private mode, adjustable layouts, motion and themes. The original Android interface below has additional features. See [the port checklist](ROADMAP.md#nori-port) for the remaining work.
+
+## What the original Android keyboard does
 
 - **Swiping with any number of fingers.** A word can be one swipe, or several, or taps and swipes mixed, from both hands.
 - **Autospace.** Lifting the fingers for a moment ends the word. How long is up to you.
@@ -37,7 +79,7 @@ its adjustments. [ROADMAP.md](ROADMAP.md) says what is next.
 
 ## Install
 
-Get the APK from [Releases](https://github.com/Noorquacker/NoorType/releases), open NoorType™, and follow the two steps at the top. Android 7 or later.
+For the original Android keyboard, get the APK from [Releases](https://github.com/Noorquacker/NoorType/releases), open NoorType™, and follow the two steps at the top. Android 7 or later.
 
 If you came from Nintype, look at *Words in the top bar* and *Motion* in the settings.
 
@@ -45,7 +87,10 @@ If you came from Nintype, look at *Words in the top bar* and *Motion* in the set
 
 You need the Android SDK, JDK 17, the NDK (r27) and Rust from [rustup](https://rustup.rs), which gets the right version by itself.
 
+    rustup target add --toolchain nightly-2026-11-26 aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
     ./gradlew :app:assembleDebug
+
+For a single device, append `-Pabi=arm64-v8a`, `-Pabi=armeabi-v7a` or `-Pabi=x86_64`. The debug APK is in `app/build/outputs/apk/debug/`.
 
 `local.properties` takes `sdk.dir`, and if needed `noortype.ndkPath`.
 
@@ -58,7 +103,8 @@ The engine is written in Rust and also runs on a desktop:
 ## Where things are
 
 - `engine/`: turns touches into words. [CLAUDE.md](CLAUDE.md) has a map of it.
-- `app/`: the keyboard, in plain Java without libraries.
+- `ui/` contains the Nori keyboard, desktop app, Linux IBus host and browser build.
+- `app/` contains the original Android keyboard, the Nori input service and preview, and shared assets.
 - `tools/`: scripts that make the word list and the emoji list.
 
 ## Relation to Nintype

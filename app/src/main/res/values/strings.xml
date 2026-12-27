@@ -171,4 +171,8 @@
     <string name="feel">Feel</string>
     <string name="vibration">Vibration</string>
     <string name="sound">Sound</string>
+    <string name="nori_name">NoorType™ Nori</string>
+    <string name="nori_hint">Tap or swipe a word…</string>
+    <string name="nori_settings">Keyboard settings</string>
+    <string name="nori_preview">Try the Nori keyboard</string>
 </resources>

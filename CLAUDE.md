@@ -1,6 +1,6 @@
 # NoorType™, for agents
 
-A FOSS clone of Nintype for Android. Read this, then `ROADMAP.md` for what is next. Keep both true: update them in the commit that changes
+A FOSS swipe keyboard for Android, desktop and the web. Read this, then `ROADMAP.md` for what is next. Keep both true: update them in the commit that changes
 what they say.
 
 People see the name with the ™. Up to 0.0.4 it was EightType, and up to 0.0.5 the app's id was `com.nqind.eighttype`. Now it is
@@ -18,6 +18,15 @@ People see the name with the ™. Up to 0.0.4 it was EightType, and up to 0.0.5 
 - If the owner's phone is connected, install the signed release build there when a change is done and tested. Nothing else on it without asking: no
   typing, no settings, no other apps. Always name the device: `adb -s ...`.
 - The bar shows what each word could be instead at practically all times while typing. Nothing else may take that place without asking.
+
+## Nori port
+
+The fork keeps the original Android input method and adds a second one. The shared keyboard is in `ui/`. Use the pinned Git dependencies from Shrimply in `ui/Cargo.toml`. Run Cargo inside `ui/` to use Shrimply’s nightly. Keep the default JNI feature for the original app. The Nori hosts use the engine without JNI and Android has its own UI binding.
+
+- `ui/src/lib.rs`, `edit.rs`, `input.rs` hold state, text editing and touch handling.
+- `ui/src/view.rs` and `arc.rs` lay out and paint keys, words and panels using Nori. Each platform draws the same commands.
+- `ui/src/desktop/`, `ui/ibus.py`, `ui/src/web.rs`, `ui/web/` and `ui/src/android.rs` are hosts.
+- `app/.../NoriService.java`, `NoriActivity.java` and `NoriView.java` connect to Android. Password input must skip context reads and prediction. Never store private learning.
 
 ## Map
 
@@ -54,13 +63,14 @@ People see the name with the ™. Up to 0.0.4 it was EightType, and up to 0.0.5 
 
 ## Check
 
+    (cd ui && cargo fmt --check && cargo clippy --locked --all-targets && cargo test --locked && ./build-web.sh)
     cd engine && cargo fmt --check && cargo clippy --all-targets && cargo test
     cd engine && cargo run --release --example swipe -- --random 2000
     cd engine && cargo run --release --example replay -- misread-swipes.txt    # exported by the app
     ./gradlew :app:testDebugUnitTest
     ./gradlew :app:assembleDebug
 
-The second one tells how many simulated swipes come out right, and how long a search takes.
+The swipe example tells how many simulated swipes come out right, and how long a search takes.
 
 The debug build is a separate app (`com.nqind.noortype.debug`), so it can live next to the release.
 
@@ -112,7 +122,7 @@ The debug build is a separate app (`com.nqind.noortype.debug`), so it can live n
 
 ## Style
 
-Small files, plain Java and Rust. No libraries, except the `jni` crate, and JUnit for tests. What needs no Android is in classes of its own and has
+Small files, plain Java and Rust. Keep dependencies for the Nori hosts in `ui/`. The standalone engine and original Android app only need the `jni` crate and JUnit for tests. What needs no Android is in classes of its own and has
 tests in `app/src/test/`. Comments say why, in simple words. Commit subjects are short and plain, details as a list.
 Better many small commits than one large one, each about one thing and building by itself, so that the history can be followed. What the owner
 cares about most is the number of the release.

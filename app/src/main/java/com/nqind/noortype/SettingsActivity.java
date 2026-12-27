@@ -134,6 +134,7 @@ public final class SettingsActivity extends Activity {
         choose = button(R.string.choose, () -> getSystemService(InputMethodManager.class).showInputMethodPicker());
         column.addView(enable);
         column.addView(choose);
+        column.addView(button(R.string.nori_preview, () -> startActivity(new Intent(this, NoriActivity.class))));
 
         EditText text = new EditText(this);
         text.setHint(R.string.try_it);
@@ -141,7 +142,9 @@ public final class SettingsActivity extends Activity {
         text.setMaxLines(4);
         LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         place.setMargins(margin, margin / 2, margin, 0);
-        column.addView(text, place);
+        // Keep the test field above the setup buttons when the IME fills a short screen.
+        boolean wide = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        column.addView(text, wide ? 0 : -1, place);
 
         FrameLayout page = new FrameLayout(this);
         page.setId(R.id.page);

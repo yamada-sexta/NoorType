@@ -2,6 +2,18 @@
 
 The goal: somebody who loved Nintype can switch without missing it. In order of what is planned; the owner's feedback goes first.
 
+## Nori port
+
+- [x] Shared Nori controls, touch handling, swipe engine and word alternatives on native desktop, web and Android
+- [x] Linux IBus panel and Android Nori input service plus an in-app preview
+- [x] Peck and slide, shift and lock, accents and digits, punctuation, symbols, cursor drag and backspace
+- [x] Emoji search, recent emoji, word replacement, word menu, learning, private mode and local preferences
+- [x] Compact bar, split and one-handed layouts with separate portrait and landscape presets, light, dark and rainbow themes, basic motion, speed and optional haptics on Android and supported browsers
+- [ ] Finish visual parity for the key mesh, arc edges, shimmer, word curves and sliding emoji panels
+- [ ] Complete the full theme editor, theme sharing and drag handles
+- [ ] Port learning file import and export, opt-in misread swipe export and the remaining Android preferences
+- [ ] Test more IME clients, selection handling and Wayland compositors. Package for additional operating systems
+
 ## Custom owner-injected tasks that I believe are more important first
 
 - [x] When in peck mode, all keys should get a border around them. NinType allowed customization of this by having different colored border

@@ -8,6 +8,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".NoriActivity" android:label="@string/nori_name" android:exported="true" />
+        <service android:name=".NoriService" android:exported="true" android:label="@string/nori_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
         <activity android:name=".WordsActivity" android:label="@string/my_words" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ThemesActivity" android:label="@string/theme" android:exported="false" />
         <activity android:name=".ThemeActivity" android:label="@string/theme" android:exported="false" />

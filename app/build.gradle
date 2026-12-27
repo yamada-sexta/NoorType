@@ -43,7 +43,7 @@ android {
     // compressed instead, and unpacked when the app is installed.
     packagingOptions { jniLibs { useLegacyPackaging true } }
     sourceSets.main.java.srcDir '../engine/android'
-    sourceSets.main.jniLibs.srcDir "$buildDir/engine"
+    sourceSets.main.jniLibs.srcDirs "$buildDir/engine", "$buildDir/ui"
 }
 
 // Only for the tests, nothing of it is in the app
@@ -57,20 +57,31 @@ def targets = [
 ]
 def cargoHome = System.getenv('CARGO_HOME') ?: "${System.getProperty('user.home')}/.cargo"
 def cargo = file("$cargoHome/bin/cargo").exists() ? "$cargoHome/bin/cargo" : 'cargo'
+// Build one ABI for a development device with -Pabi=arm64-v8a.
+def selectedAbi = providers.gradleProperty("abi").orNull
+if (selectedAbi && !targets.containsKey(selectedAbi)) throw new GradleException("Unknown abi: $selectedAbi")
+if (selectedAbi) android.defaultConfig.ndk.abiFilters.add(selectedAbi)
 targets.each { abi, names ->
+    if (selectedAbi && selectedAbi != abi) return
     def (rust, clang) = names
-    def task = tasks.register("buildEngine-$abi", Exec) {
-        inputs.files fileTree('../engine') { include 'src/**', '.cargo/**', 'Cargo.*', 'rust-toolchain.toml' }
-        inputs.property 'ndk', provider { android.ndkDirectory.path }
-        def library = "../engine/target/$rust/release/libnoortype_engine.so", out = "$buildDir/engine/$abi"
-        outputs.dir out
-        workingDir '../engine'
-        commandLine cargo, 'build', '--release', '--lib', '--locked', '--target', rust
-        doFirst {
-            def tools = file("${android.ndkDirectory}/toolchains/llvm/prebuilt").listFiles().first()
-            environment "CARGO_TARGET_${rust.toUpperCase().replace('-', '_')}_LINKER", "$tools/bin/$clang${android.defaultConfig.minSdk}-clang"
+    [engine: 'noortype_engine', ui: 'noortype'].each { crate, lib ->
+        def task = tasks.register("build${crate.capitalize()}-$abi", Exec) {
+            inputs.files fileTree('../engine') { include 'src/**', '.cargo/**', 'Cargo.*', 'rust-toolchain.toml' }
+            if (crate == 'ui') {
+                inputs.files fileTree('../ui') { include 'src/**', '.cargo/**', 'Cargo.*', 'rust-toolchain.toml' }
+                inputs.files fileTree('src/main/assets') { include '*.tsv' }
+            }
+            inputs.property 'ndk', provider { android.ndkDirectory.path }
+            def out = "$buildDir/$crate/$abi"
+            outputs.dir out
+            workingDir "../$crate"
+            commandLine cargo, 'build', '--release', '--lib', '--locked', '--target', rust
+            doFirst {
+                def tools = file("${android.ndkDirectory}/toolchains/llvm/prebuilt").listFiles().first()
+                environment "CARGO_TARGET_${rust.toUpperCase().replace('-', '_')}_LINKER", "$tools/bin/$clang${android.defaultConfig.minSdk}-clang"
+            }
+            doLast { copy { from "../$crate/target/$rust/release/lib${lib}.so"; into out } }
         }
-        doLast { copy { from library; into out } }
+        tasks.named('preBuild') { dependsOn task }
     }
-    tasks.named('preBuild') { dependsOn task }
 }
